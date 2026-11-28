@@ -94,7 +94,9 @@ Unreleased (v1.14.2): the `krateo.io/traceparent` rule lives in plumbing's `trac
 
 Unreleased, in `pkg/reconciler`: with a TracerProvider (`tracing.TracerProvider()`, or `WithTracerProvider`), `Reconcile` opens the root span after its Get, start-stamped at the top of `Reconcile`, and binds its Logger to the span's context. It opens the `connect`, `observe`, `create`, `update` and `delete` children around the provider's calls. It records the events and the status of design §7. It writes `krateo.io/traceparent-continued` with an optimistic lock, just before the pass's first Create, Update or Delete, or when the window (`WithTraceContinueWindow`, default 10 minutes) closes, and requeues before acting on a conflict. From v1.14.1 (D8) every root is its own trace, linked to the object's `krateo.io/traceparent`; only the first act step for a new value is that value's child. With tracing off it starts nothing, writes nothing and keeps no memo.
 
-## `pkg/scaletozero` (unreleased)
+## `pkg/scaletozero` (since v1.11.0)
+
+The held options below (`WithHeld`, `WithHeldIndex`, `WithHeldFilter`, `WithRESTMapper`, `HeldWithOptions`, `ExistsWithOptions`, `ReconcileWithOptions`) are new in v1.22.0.
 
 Called by an owner (core-provider, oasgen-provider) from its own reconcile to run a per-Kind controller Deployment at 0 replicas while the Kind has no instances. The helper is the mechanism, not the trigger: it watches nothing, so the owner must reconcile when the first instance appears. Design: [design-scale-to-zero](./design-scale-to-zero.md).
 

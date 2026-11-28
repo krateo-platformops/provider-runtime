@@ -26,7 +26,7 @@ It is consumed as a plain Go module — no image, no chart, no CRDs shipped.
 - [examples](./examples.md) — index of runnable examples
 - [release](./release.md) — how a version ships (git tag, Go module proxy)
 - [log](./log.md) — curated history
-- [design: scale to zero](./design-scale-to-zero.md) — a helper owners call to run a per-Kind controller Deployment at 0 replicas while its Kind is empty (implemented, unreleased)
+- [design: scale to zero](./design-scale-to-zero.md) — a helper owners call to run a per-Kind controller Deployment at 0 replicas while its Kind is empty (implemented, shipped since v1.11.0; the held options are new in v1.22.0)
 - [design: rate-limit governor](./design-rate-limit-governor.md) — automatic slow-down under server-side rate limits and controller CPU saturation (implemented, off by default; CPU threshold provisional; memory input experimental)
 - [design: saturation cost model](./design-saturation-cost-model.md) — sizing local capacity from what reconciles cost against the container's CPU and memory limits, to replace the halve-and-recover step (not pursued: stopped on 2026-11-13 after its review; the step was fixed instead)
 - [design: capacity model](./design-capacity-model.md) — local capacity sized from the container's measured CPU use at CPU limits of 500m and above, with the CPU pressure step as a veto, and a guaranteed share of the capacity per controller (built and measured: a trade of throughput for latency; the model is off by default)
