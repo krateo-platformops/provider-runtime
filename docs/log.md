@@ -12,7 +12,7 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
-## 2026-11-28 — unreleased: credential-use, the first tag
+## 2026-11-28 — v1.22.0: credential-use holds credentials, direct refs only
 - **What it is.** `pkg/credentialuse` and the reconciler's adapter hold the
   Secrets, and the objects that lead to them, that a managed resource reads in
   `Connect`, with a finalizer `credential-use.<lowercase kind>.<group>/<namespace>`, for as
@@ -20,10 +20,10 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   a managed resource whose credentials were deleted first. A connecter opts in by
   implementing `reconciler.CredentialRefsProvider`; one that doesn't changes
   nothing. [usage](./usage.md#credential-use) has the guide and
-  [the design](./design-credential-use-finalizer.md) the protocol. This entry is
-  the release notes of the first tag in which it holds anything; the package's
-  vocabulary has shipped since v1.13.0. Its version and date are set when the tag
-  is cut.
+  [the design](./design-credential-use-finalizer.md) the protocol. **A minor
+  release**, the first tag in which the package holds anything: its vocabulary
+  has shipped since v1.13.0. The maintainer decided the number, v1.22.0
+  (2026-11-28).
 - **Direct refs only** (decided 2026-11-24). A ref with a `Next`, a chain, is
   refused in this release with `credentialuse.ErrChainsNotSupported` (#142): the
   whole list, its direct refs included. A new object doesn't connect. An

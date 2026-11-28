@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: provider-runtime — credential-use finalizer
-description: Design, built and unreleased (the first credential-use tag holds direct refs only), for holding the Secrets (and the objects that lead to them) that a managed resource reads, for as long as losing them would be unrecoverable, so a namespace deletion can't wedge on a managed resource whose credentials were deleted first.
+description: Design, built in v1.22.0 (the first credential-use tag holds direct refs only), for holding the Secrets (and the objects that lead to them) that a managed resource reads, for as long as losing them would be unrecoverable, so a namespace deletion can't wedge on a managed resource whose credentials were deleted first.
 resource: github.com/krateo-platformops/provider-runtime
 tags: [design, finalizer, deletion, credentials, reconciler]
 timestamp: 2026-11-28T00:00:00Z
@@ -9,8 +9,8 @@ timestamp: 2026-11-28T00:00:00Z
 
 # Credential-use finalizer
 
-**Status:** built, unreleased, revision 18: the first credential-use tag will
-hold direct refs only (below). The build followed
+**Status:** built, revision 18, released as v1.22.0: the first credential-use
+tag holds direct refs only (below). The build followed
 [the implementation plan](./plan-credential-use-implementation.md), eleven
 stacked PRs. §19 records what the build found, and the user guide is
 [usage](./usage.md#credential-use). The user chose the approach: a finalizer on each Secret an object uses, the

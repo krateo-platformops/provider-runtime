@@ -67,9 +67,10 @@ Notes never fail a release.
 
 ## A fix release while main can't be tagged
 
-While main carries work that mustn't ship yet (the credential-use stack: no tag
-from main until its last PR, docs/plan-credential-use-implementation.md §2), a
-fix ships from a release branch:
+While main carries work that mustn't ship yet (until v1.22.0 it was the
+credential-use stack: no tag from main until its last PR,
+docs/plan-credential-use-implementation.md §2), a fix ships from a release
+branch:
 
 1. Create `release/vX.Y` from the last tag `vX.Y.Z` if it doesn't exist.
 2. Merge the fix to main first, then cherry-pick it (`git cherry-pick -x`) onto
