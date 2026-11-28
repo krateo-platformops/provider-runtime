@@ -9,7 +9,9 @@ timestamp: 2026-11-07T00:00:00Z
 
 # Scale idle controllers to zero
 
-**Status:** implemented in `pkg/scaletozero`, unreleased. The API was settled
+**Status:** implemented in `pkg/scaletozero`, shipped since v1.11.0; the held options (§4.7:
+`WithHeld`, `WithHeldIndex`, `WithHeldFilter`, `HeldWithOptions`) are new in
+v1.22.0. The API was settled
 with both owners, core-provider and oasgen-provider, in
 [#39](https://github.com/krateo-platformops/provider-runtime/issues/39).
 Three later decisions changed it and are recorded below: `Exists` instead of

@@ -32,7 +32,7 @@ runs on the version your `go.mod` selects, and at `go 1.26.0` that reports
 standard-library findings your patched build doesn't have.
 
 ```sh
-go get github.com/krateo-platformops/provider-runtime@v1.10.0
+go get github.com/krateo-platformops/provider-runtime@v1.22.0
 ```
 
 If your provider also uses `github.com/krateo-platformops/audit` (v0.3.0+),
@@ -384,7 +384,7 @@ For Krateo, that's core-provider#310.
   local slot covers the whole reconcile, so work before `Connect` is bounded as
   much as work inside it.
 
-- **Scale to zero** (unreleased; for owners that manage controller
+- **Scale to zero** (since v1.11.0; the held options are new in v1.22.0; for owners that manage controller
   Deployments, not for the controllers themselves) — `pkg/scaletozero`
   runs a per-Kind controller Deployment at 0 replicas while the Kind has no
   instances, and wakes it when one appears. See

@@ -94,7 +94,9 @@ Unreleased (v1.14.2): the `krateo.io/traceparent` rule lives in plumbing's `trac
 
 Unreleased, in `pkg/reconciler`: with a TracerProvider (`tracing.TracerProvider()`, or `WithTracerProvider`), `Reconcile` opens the root span after its Get, start-stamped at the top of `Reconcile`, and binds its Logger to the span's context. It opens the `connect`, `observe`, `create`, `update` and `delete` children around the provider's calls. It records the events and the status of design §7. It writes `krateo.io/traceparent-continued` with an optimistic lock, just before the pass's first Create, Update or Delete, or when the window (`WithTraceContinueWindow`, default 10 minutes) closes, and requeues before acting on a conflict. From v1.14.1 (D8) every root is its own trace, linked to the object's `krateo.io/traceparent`; only the first act step for a new value is that value's child. With tracing off it starts nothing, writes nothing and keeps no memo.
 
-## `pkg/scaletozero` (unreleased)
+## `pkg/scaletozero` (since v1.11.0)
+
+The held options below (`WithHeld`, `WithHeldIndex`, `WithHeldFilter`, `WithRESTMapper`, `HeldWithOptions`, `ExistsWithOptions`, `ReconcileWithOptions`) are new in v1.22.0.
 
 Called by an owner (core-provider, oasgen-provider) from its own reconcile to run a per-Kind controller Deployment at 0 replicas while the Kind has no instances. The helper is the mechanism, not the trigger: it watches nothing, so the owner must reconcile when the first instance appears. Design: [design-scale-to-zero](./design-scale-to-zero.md).
 
@@ -112,7 +114,7 @@ Called by an owner (core-provider, oasgen-provider) from its own reconcile to ru
 
 ## `pkg/credentialuse`
 
-Unreleased: the first tag in which it holds anything; its vocabulary has shipped since v1.13.0. Holds the Secrets, and the objects that lead to them, that a managed resource reads, for as long as losing them would be unrecoverable. Direct refs only in this release (`ErrChainsNotSupported`). Design: [design-credential-use-finalizer](./design-credential-use-finalizer.md); user guide: [usage](./usage.md#credential-use). It depends on client-go and apimachinery only, never controller-runtime.
+Since v1.22.0, the first tag in which it holds anything; its vocabulary has shipped since v1.13.0. Holds the Secrets, and the objects that lead to them, that a managed resource reads, for as long as losing them would be unrecoverable. Direct refs only in this release (`ErrChainsNotSupported`). Design: [design-credential-use-finalizer](./design-credential-use-finalizer.md); user guide: [usage](./usage.md#credential-use). It depends on client-go and apimachinery only, never controller-runtime.
 
 - **Refs.** `Ref` (`GroupKind`, `Namespace`, `Name`, `Next` (must be nil), `Guaranteed`), `SecretRef(namespace, name)`, `ID`, `RefsFunc`, `ErrChainsNotSupported`, `Resolved` and `WithResolved` (find nothing in this release).
 - **The runtime.** `NewShared`, `Shared.Track`, `Shared.Run`, `RunInformers`, `RunWriteLoops`, `Tracker` (`Acquire`, `BeforeEstablish`, `Forget`, `HasSynced`, `IsOwnRecordWrite`), `Options`, `KindOptions`, `SharedOptions` (`Namespaces`, `IndexNamespace`, `IndexMaxLines`), `ProtectedKind`, `WatchMode` (`LabelScoped`, `PerName`; `PerNamePoll` is refused), `Acquired`, `Reason` and `Unheld`.
