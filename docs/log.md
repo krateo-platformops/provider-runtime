@@ -12,6 +12,37 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-11-29 — credential-use parked: no adopter needs it
+- **Decision** (the maintainer, 2026-11-29). `pkg/credentialuse`, shipped in
+  v1.22.0 with direct refs only, is **parked**. Reference chains won't be
+  built, and no further credential-use work happens, until a consumer shows a
+  need. v1.22.0's code stays as shipped, and does nothing unless a provider opts
+  in with a `CredentialRefsProvider` ([the design](./design-credential-use-finalizer.md), §15).
+  Not a release: no version.
+- **Why.** A hold protects only an unrecoverable loss: a holder being deleted
+  that still needs its Secret (its `Connect` or `Delete` reads it) while the
+  Secret's namespace is torn down (design §5). A Secret deleted in a live
+  namespace is released after the grace, so delete-and-recreate rotation works.
+  - core-provider withdrew its adoption: its composition `Delete` no longer
+    reads the chart or its credentials (core-provider#409, 2.13.77), so the hold
+    protected only against namespace deletion, which didn't justify the
+    lifecycle cost.
+  - oasgen-provider, the only other planned adopter and the reason for chains,
+    never fetches a Secret object on any path (its `Connect` and `Delete` walk
+    the Configuration chain only for ref names, to size RBAC), and its `Delete`
+    is non-fatal on every teardown by design. The hold would protect nothing.
+  - provider-runtime's reconciler reads no Secret before `Connect`
+    (`r.external.Connect`, `pkg/reconciler/reconciler.go`); `resource.GetSecret`
+    is a helper providers call themselves.
+- **When to reopen.** A consumer shows a holder whose `Connect` or `Delete`
+  reads a Secret, where a missing Secret makes the delete fail and keep its
+  finalizer (a fatal teardown), in a namespace that can be torn down while the
+  holder exists. Ask both questions: does it read, and is the failure fatal.
+- **Parked with it:** the chained stress sub-test item (ESTABLISHED-UNHELD, 7 of
+  300; a hole or a design choice, both readings in #152), chains' walk order and
+  Missing-middle-hop behaviour, `PerNamePoll`, CRD-gone items 4 and 5, the
+  discovery scope check, and the stale mutants of the stress scripts.
+
 ## 2026-11-28 — v1.22.0: credential-use holds credentials, direct refs only
 - **What it is.** `pkg/credentialuse` and the reconciler's adapter hold the
   Secrets, and the objects that lead to them, that a managed resource reads in

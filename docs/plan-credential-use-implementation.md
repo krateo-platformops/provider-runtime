@@ -18,7 +18,8 @@ stack has merged.
 
 **The first tag refuses chains** (the user's decision, 2026-11-24): it
 supports direct refs only, and a ref with a `Next` gets a clear error.
-Chains (PR 4) stay built and tested, and ship in the next release. See "The
+Chains (PR 4) stay built and tested; shipping them is parked (decided
+2026-11-29, see [the log](./log.md#2026-11-29--credential-use-parked-no-adopter-needs-it)). See "The
 first tag refuses chains" after PR 8, and design §9.
 
 `pkg/reconciler/reconciler.go` hasn't changed since `77cce67`, so the design's
@@ -1322,7 +1323,7 @@ unchanged.
 
 **Design sections:** §9, "Not in this release"; §13's adopters' text.
 
-**The next release** removes `refuseChains`, its two calls, the two
+**Parked (decided 2026-11-29):** the next release, if one reopens this, removes `refuseChains`, its two calls, the two
 `followChains` and the hook, after the defects the reviews found are fixed.
 Whether the sentinel stays, unused and deprecated, is decided there.
 
