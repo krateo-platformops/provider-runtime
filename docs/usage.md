@@ -206,6 +206,11 @@ For Krateo, that's core-provider#310.
     requeue, a deferral, a paused or a missing object), or when the object could
     not be read. It runs on the reconcile goroutine: keep it quick, and don't
     write `mg`. A panic in it is yours; the reconciler doesn't recover.
+
+    To recognise the runtime's own refusal, the observe-only policy with the
+    resource absent, use `reconciler.IsCreateWithheldByPolicy(err)` (v1.25.0), or
+    `errors.Is(err, reconciler.ErrCreateWithheldByPolicy)`; it holds through a
+    status-write conflict too.
 - **Logging** — build a `logging.Logger` from logr (`NewLogrLogger`) or slog
   (`NewSlogLogger`); use `logging.NewOTelHandler(level, w, serviceName)` as
   the binary's slog handler to get OTel-model JSON on stderr plus OTLP export
