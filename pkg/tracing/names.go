@@ -100,6 +100,8 @@ const (
 	StepFinalizer     Step = "finalizer"
 	StepCreatePending Step = "create_pending"
 	StepCreate        Step = "create"
+	StepUpdate        Step = "update"
+	StepDelete        Step = "delete"
 	StepLateInit      Step = "late_init"
 	StepMarker        Step = "marker"
 	StepStatus        Step = "status"
@@ -111,5 +113,5 @@ const (
 
 // Steps returns every Step, in the order above, as a new slice each call.
 func Steps() []Step {
-	return []Step{StepConnect, StepObserve, StepHandshake, StepFinalizer, StepCreatePending, StepCreate, StepLateInit, StepMarker, StepStatus, StepCredentialUse}
+	return []Step{StepConnect, StepObserve, StepHandshake, StepFinalizer, StepCreatePending, StepCreate, StepUpdate, StepDelete, StepLateInit, StepMarker, StepStatus, StepCredentialUse}
 }

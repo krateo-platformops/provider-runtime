@@ -276,6 +276,10 @@ func (fns ExternalConnectDisconnecterFns) Disconnect(ctx context.Context) error 
 //
 // The runtime does not retry or merge a status write that conflicts. It
 // returns the error, which names this rule and keeps the pass's own error.
+// Any other call that returns a conflict (kerrors.IsConflict) ends the pass
+// with a rate-limited requeue and no error, condition or Warning event, and
+// the next pass observes again. That holds for Connect, Observe, Create,
+// Update and Delete alike.
 // Two helpers check the rule in a provider's tests:
 // reconcilertest.AssertLeavesManagedCurrent, that a method's successful write
 // leaves mg current, and reconcilertest.AssertFailedWriteLeavesManaged, that a
@@ -1026,11 +1030,12 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 			// requeued implicitly when we update our status with the new error
 			// condition. If not, we requeue explicitly, which will trigger
 			// backoff.
-			log.Error(err, "Cannot remove managed resource finalizer")
 			if kerrors.IsConflict(err) {
+				log.Debug("Cannot remove managed resource finalizer: conflict, requeueing", "error", err)
 				pass.conflict(tracing.StepFinalizer)
 				return rateLimitedRequeue(), nil
 			}
+			log.Error(err, "Cannot remove managed resource finalizer")
 			managed.SetConditions(start.keep(prv1.Deleting()), prv1.ReconcileError(err))
 			passErr := errors.Wrap(err, errUpdateManagedStatus)
 			if err := writeStatus(passErr); err != nil {
@@ -1121,11 +1126,12 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		// requeued implicitly when we update our status with the new error
 		// condition. If not, we requeue explicitly, which will trigger
 		// backoff.
-		log.Error(err, "Cannot connect to provider")
 		if kerrors.IsConflict(err) {
+			log.Debug("Cannot connect to provider: conflict, requeueing", "error", err)
 			pass.conflict(tracing.StepConnect)
 			return rateLimitedRequeue(), nil
 		}
+		log.Error(err, "Cannot connect to provider")
 		throttledRecorder.Event(managed, event.Warning(reasonCannotConnect, actionProcessEvent, err))
 		// Without a client nothing was observed, so the last Ready can no longer be vouched for.
 		markNotObserved(managed, err)
@@ -1167,11 +1173,12 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		// we'll be requeued implicitly when we update our status with the new
 		// error condition. If not, we requeue explicitly, which will
 		// trigger backoff.
-		log.Error(err, "Cannot observe external resource")
 		if kerrors.IsConflict(err) {
+			log.Debug("Cannot observe external resource: conflict, requeueing", "error", err)
 			pass.conflict(tracing.StepObserve)
 			return rateLimitedRequeue(), nil
 		}
+		log.Error(err, "Cannot observe external resource")
 		throttledRecorder.Event(managed, event.Warning(reasonCannotObserve, actionObserveExternalResource, err))
 		werr := errors.Wrap(err, errReconcileObserve)
 		if unresolvedCreate {
@@ -1347,6 +1354,13 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 				// this issue we'll be requeued implicitly when we update our
 				// status with the new error condition. If not, we want requeue
 				// explicitly, which will trigger backoff.
+				//
+				// A conflict is transient and writes nothing: the next pass observes again.
+				if kerrors.IsConflict(err) {
+					log.Debug("Cannot delete external resource: conflict, requeueing", "error", err)
+					pass.conflict(tracing.StepDelete)
+					return rateLimitedRequeue(), nil
+				}
 				log.Error(err, "Cannot delete external resource")
 				throttledRecorder.Event(managed, event.Warning(reasonCannotDelete, actionDeleteExternalResource, err))
 				passErr := errors.Wrap(err, errReconcileDelete)
@@ -1381,11 +1395,12 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 			// requeued implicitly when we update our status with the new error
 			// condition. If not, we requeue explicitly, which will trigger
 			// backoff.
-			log.Error(err, "Cannot remove managed resource finalizer")
 			if kerrors.IsConflict(err) {
+				log.Debug("Cannot remove managed resource finalizer: conflict, requeueing", "error", err)
 				pass.conflict(tracing.StepFinalizer)
 				return rateLimitedRequeue(), nil
 			}
+			log.Error(err, "Cannot remove managed resource finalizer")
 			managed.SetConditions(start.keep(prv1.Deleting()), prv1.ReconcileError(err))
 			passErr := errors.Wrap(err, errUpdateManagedStatus)
 			if err := writeStatus(passErr); err != nil {
@@ -1423,11 +1438,12 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		// If this is the first time we encounter this issue we'll be requeued
 		// implicitly when we update our status with the new error condition. If
 		// not, we requeue explicitly, which will trigger backoff.
-		log.Error(err, "Cannot add managed resource finalizer")
 		if kerrors.IsConflict(err) {
+			log.Debug("Cannot add managed resource finalizer: conflict, requeueing", "error", err)
 			pass.conflict(tracing.StepFinalizer)
 			return rateLimitedRequeue(), nil
 		}
+		log.Error(err, "Cannot add managed resource finalizer")
 		managed.SetConditions(prv1.ReconcileError(err))
 		passErr := errors.Wrap(err, errCreateIncomplete)
 		if err := writeStatus(passErr); err != nil {
@@ -1461,11 +1477,12 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		// update to fail if we get a 409 due to a stale version.
 		meta.SetExternalCreatePending(managed, time.Now())
 		if err := r.client.Update(ctx, managed); err != nil {
-			log.Error(err, "Cannot update managed resource")
 			if kerrors.IsConflict(err) {
+				log.Debug("Cannot update managed resource: conflict, requeueing", "error", err)
 				pass.conflict(tracing.StepCreatePending)
 				return rateLimitedRequeue(), nil
 			}
+			log.Error(err, "Cannot update managed resource")
 			throttledRecorder.Event(managed, event.Warning(reasonCannotUpdateManaged, actionUpdateExternalResource, errors.Wrap(err, errUpdateManaged)))
 			passErr := errors.Wrap(err, errUpdateManaged)
 			managed.SetConditions(start.keep(prv1.Creating()), prv1.ReconcileError(passErr))
@@ -1487,8 +1504,6 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 			// access to create it. If this is the first time we encounter this
 			// issue we'll be requeued implicitly when we update our status with
 			// the new error condition. If not, we requeue explicitly, which will trigger backoff.
-			log.Error(err, "Cannot create external resource")
-
 			// We handle annotations specially here because it's
 			// critical that they are persisted to the API server.
 			// If we don't add the external-create-failed annotation
@@ -1516,9 +1531,11 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 			// A conflict is transient: someone else wrote the object first. Retry promptly rather
 			// than report it as a create failure; the next pass observes before it creates again.
 			if kerrors.IsConflict(err) {
+				log.Debug("Cannot create external resource: conflict, requeueing", "error", err)
 				pass.conflict(tracing.StepCreate)
 				return rateLimitedRequeue(), nil
 			}
+			log.Error(err, "Cannot create external resource")
 			throttledRecorder.Event(managed, event.Warning(reasonCannotCreate, actionCreateExternalResource, err))
 
 			passErr := errors.Wrap(err, errReconcileCreate)
@@ -1663,6 +1680,15 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		// it. If this is the first time we encounter this issue we'll be
 		// requeued implicitly when we update our status with the new error
 		// condition. If not, we requeue explicitly, which will trigger backoff.
+		//
+		// A conflict is transient: another writer changed the object first, which is what happens
+		// when the ExternalClient writes the managed object itself. Requeue promptly and let the
+		// next pass observe again, as for connect, observe and create.
+		if kerrors.IsConflict(err) {
+			log.Debug("Cannot update external resource: conflict, requeueing", "error", err)
+			pass.conflict(tracing.StepUpdate)
+			return rateLimitedRequeue(), nil
+		}
 		log.Error(err, "Cannot update external resource")
 		throttledRecorder.Event(managed, event.Warning(reasonCannotUpdate, actionUpdateExternalResource, err))
 		passErr := errors.Wrap(err, errReconcileUpdate)
