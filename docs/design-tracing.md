@@ -512,7 +512,7 @@ Event names are fixed, and their attributes are under `provider_runtime.`:
 |---|---|---|
 | `ratelimit.deferred` | a `gate` returns a Deferral (`ratelimit.go:140-162`) | `provider_runtime.ratelimit.key`, `.cause` (`throttled`, `capacity`, from `DeferReason.Cause()`), `.requeue_after_s`, and `.until` (RFC 3339) for throttled only |
 | `reconcile.paused` | the pause short-circuit (`reconciler.go:809`) | none |
-| `k8s.conflict` | a path that requeues because `kerrors.IsConflict(err)`, or a status write that conflicts, which the pass returns as its error (#80) | `provider_runtime.step`: `connect` (`reconciler.go:898`), `observe` (`:940`), `handshake` (the marker-removing Update, `:1047`), `finalizer` (`:836`, `:1136`, `:1162`), `create_pending` (`:1192`), `create` (`:1241`), `late_init` (`:1303`), `marker` (§6.2), `credential_use` (the credential-use record write, A1, in `credentialuse.go`; design-credential-use-finalizer §8 step 5), or `status` (every status write, through `writeStatus`; design-status-write-conflict §7.1) |
+| `k8s.conflict` | a path that requeues because `kerrors.IsConflict(err)`, or a status write that conflicts, which the pass returns as its error (#80) | `provider_runtime.step`: `connect` (`reconciler.go:1129`), `observe` (`:1176`), `handshake` (the marker-removing Update, `:1291`), `finalizer` (`:1033`, `:1398`, `:1441`), `create_pending` (`:1480`), `create` (`:1533`), `update` (`:1687`), `delete` (`:1359`), `late_init` (`:1617`), `marker` (§6.2), `credential_use` (the credential-use record write, A1, in `credentialuse.go`; design-credential-use-finalizer §8 step 5), or `status` (every status write, through `writeStatus`; design-status-write-conflict §7.1) |
 | `trace.marker_failed` | the §6.2 marker write failed with anything but a conflict | `exception.message` |
 | `credentialuse.acquire` | each credential-use Acquire of the pass (design-credential-use-finalizer §8 step 5, `credentialuse.go`), once per pass that acquires; settled 2026-11-22 | `provider_runtime.credentialuse.refs` (the refs held plus those not held, chains followed, and a ref that only the record kept, on the pass that drops it as `ConsentWithdrawn`; a Guaranteed ref, which is neither, isn't counted), `.held` (how many it held), `.unheld.<Reason>` (a count per reason not held, only the reasons present: `Missing`, `Deleting`, `NotConsented`, `ConsentWithdrawn`, `ConsentUnreadable`, `Disowned`), and `.outcome` (`ok`, `degraded`, `must_not_connect`, `conflict`). Counts only: never a ref's name or a Secret's data |
 | `credentialuse.release` | reserved: release runs in the credential-use write loops, outside any reconcile span | none yet |
@@ -575,8 +575,9 @@ gate dropped.
 
 A deferral is at most one event per pass, because the pass ends on it. The
 `step` set is every `IsConflict` site in `reconciler.go` at `3ab2917`, and
-`status`, added with #80. A source test (§10) fails if one is added without a
-step. The event keys on `IsConflict` only: a conflict that a path wraps or
+`status`, added with #80, and `update` and `delete`, added in v1.23.0 when a
+conflict from `ExternalClient.Update` or `Delete` began to requeue like the
+others. A source test (§10) fails if one is added without a step. The event keys on `IsConflict` only: a conflict that a path wraps or
 turns into a `ReconcileError` is not this event. `status` is the one step
 whose pass doesn't requeue: the conflict stays the pass's error, and the root
 is Error (§7).
@@ -1362,7 +1363,8 @@ on envtest, so the API server's own conflict handling is what's tested.
      `reconciler.go`, and fails when one is followed by a nil-error return
      without marking the root.
    - A second source test lists every `kerrors.IsConflict` in `reconciler.go`,
-     and fails when one has no step.
+     and fails when one has no step. It counts 12: the eleven that requeue
+     (§4.5) and `writeStatus`'s.
 10. **Log correlation.** A `NewSlogLogger` over `NewOTelJSONHandler` into a
     buffer: the "Reconciling" record and a later reconciler record carry the
     root's `trace_id` and `span_id`. A provider Observe that logs through

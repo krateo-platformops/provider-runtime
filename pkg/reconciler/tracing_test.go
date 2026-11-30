@@ -609,6 +609,16 @@ func TestTracingStatusMapping(t *testing.T) {
 			s := newTraceServer(t, newWidget("w", nil))
 			return s, &widgetProvider{ops: s.ops, exists: func(*Widget) bool { return false }, createErr: conflictErr()}, nil
 		},
+		tracing.StepUpdate: func(t *testing.T) (*traceServer, *widgetProvider, []ReconcilerOption) {
+			w := initialized(newWidget("w", nil))
+			w.Spec.Wanted = "changed"
+			s := newTraceServer(t, w)
+			return s, &widgetProvider{ops: s.ops, updateErr: conflictErr()}, nil
+		},
+		tracing.StepDelete: func(t *testing.T) (*traceServer, *widgetProvider, []ReconcilerOption) {
+			s := newTraceServer(t, deletedWidget(nil))
+			return s, &widgetProvider{ops: s.ops, deleteErr: conflictErr()}, nil
+		},
 		tracing.StepLateInit: func(t *testing.T) (*traceServer, *widgetProvider, []ReconcilerOption) {
 			s := newTraceServer(t, initialized(newWidget("w", nil)))
 			s.faults.update = func(client.Object) error { return conflictErr() }

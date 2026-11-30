@@ -795,6 +795,10 @@ type credentialUsePass struct {
 	// refused is the refusal of an established holder's chain, which Synced's
 	// message carries while it lasts (refusedSynced), or "".
 	refused string
+	// reread is the object the pass continued with when the record write moved the
+	// version and it was read again, or nil. The error hook reports it, because it is
+	// the object the pass left.
+	reread resource.Managed
 }
 
 // refusedPrefix starts Synced's message while an established holder's refs are
@@ -907,6 +911,7 @@ func (r *Reconciler) acquireCredentials(ctx, externalCtx context.Context, log lo
 			return managed, externalCtx, reconcile.Result{}, true, pkgerrors.Wrap(err, errGetManaged)
 		}
 		managed = fresh
+		cup.reread = fresh
 	}
 	cup.acquired = a
 	cup.retryAfter = a.RetryAfter

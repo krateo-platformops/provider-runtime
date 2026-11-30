@@ -185,6 +185,27 @@ For Krateo, that's core-provider#310.
   events), `WithMetrics` (a `MetricsRecorder`, e.g. `*telemetry.Metrics`),
   `WithCriticalAnnotationUpdater`. See [configuration](./configuration.md)
   for every default.
+  - *Acting on every pass that fails* (unreleased, v1.24.0).
+    `WithReconcileErrorHook(fn)` calls `fn(ctx, mg, err)` once for each
+    `Reconcile` that returns an error, the ones controller-runtime logs as
+    "Reconciler error". `ctx` carries the reconcile ID, so a line you log from
+    the hook can be matched to that one. `mg` is the object as the pass left it,
+    with the conditions just written. For instance, to log a line only when
+    `Ready`'s reason is one you class as a failure:
+
+    ```go
+    reconciler.WithReconcileErrorHook(func(ctx context.Context, mg resource.Managed, err error) {
+        if reason := mg.GetCondition(prv1.TypeReady).Reason; isFailure(reason) {
+            log.Info("reconcile failed", "reconcileID", controller.ReconcileIDFromContext(ctx),
+                "reason", string(reason), "error", err.Error())
+        }
+    })
+    ```
+
+    It is not called when `Reconcile` returns no error (a success, a conflict
+    requeue, a deferral, a paused or a missing object), or when the object could
+    not be read. It runs on the reconcile goroutine: keep it quick, and don't
+    write `mg`. A panic in it is yours; the reconciler doesn't recover.
 - **Logging** — build a `logging.Logger` from logr (`NewLogrLogger`) or slog
   (`NewSlogLogger`); use `logging.NewOTelHandler(level, w, serviceName)` as
   the binary's slog handler to get OTel-model JSON on stderr plus OTLP export
