@@ -43,7 +43,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   Missing-middle-hop behaviour, `PerNamePoll`, CRD-gone items 4 and 5, the
   discovery scope check, and the stale mutants of the stress scripts.
 
-## 2026-11-30 — v1.24.0 (unreleased, minor): `WithReconcileErrorHook`
+## 2026-11-30 — v1.24.0: `WithReconcileErrorHook`
 - **What it is.** An opt-in reconciler option,
   `WithReconcileErrorHook(fn ReconcileErrorHook)`, that calls
   `fn(ctx, mg, err)` once on every `Reconcile` that returns a non-nil error,
@@ -88,7 +88,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 - **A minor release**; the maintainer chose the number, v1.23.0 (decided
   2026-11-29).
 
-## 2026-11-29 — v1.22.1: credential-use with OpenTelemetry metrics off no longer panics
+## 2026-11-30 — v1.22.1: credential-use with OpenTelemetry metrics off no longer panics
 - **The defect.** `telemetry.Setup` returns a nil `*Metrics` when metrics are
   disabled, and every method of `*Metrics` is a no-op on it, except the 17
   credential-use ones, which dereferenced it. With credential-use on and metrics
