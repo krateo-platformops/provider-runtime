@@ -12,6 +12,20 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-11-30 — v1.25.0 (unreleased, minor): `ErrCreateWithheldByPolicy`
+- **What it is.** An exported sentinel, `reconciler.ErrCreateWithheldByPolicy`,
+  and a predicate, `IsCreateWithheldByPolicy(err)`. The one pass where the runtime
+  writes a failed Ready itself and returns an error, the observe-only policy with
+  the resource absent, now returns an error that wraps the sentinel, so a
+  `WithReconcileErrorHook` can recognise it with `errors.Is`, also through a
+  status-write conflict, instead of matching the text or trusting a Ready reason.
+- **Nothing visible changes.** The error text (`observe failed: external resource
+  does not exist`), the Warning event and the conditions are the same. The error
+  isn't wrapped with `ReadyAssessed`: that marks a provider's own Ready.
+- **The absent pass that returns nil is not it.** An absent resource whose create
+  is withheld while another action is allowed returns no error, so there is
+  nothing to recognise. The number was chosen by the maintainer, 2026-11-30.
+
 ## 2026-11-30 — v1.24.0 (unreleased, minor): `WithReconcileErrorHook`
 - **What it is.** An opt-in reconciler option,
   `WithReconcileErrorHook(fn ReconcileErrorHook)`, that calls

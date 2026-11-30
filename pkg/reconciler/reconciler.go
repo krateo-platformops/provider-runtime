@@ -62,6 +62,21 @@ const (
 		"\"a successful Observe must set Ready\". Ready stays " + string(prv1.ReasonNotObserved) + " until the provider sets it"
 )
 
+// ErrCreateWithheldByPolicy is the cause of the error a pass returns, wrapped,
+// when the management policy allows observe and nothing else and Observe
+// reports the resource absent. That pass sets Ready=False/CreateWithheldByPolicy
+// and Synced=ReconcileError. Test for it with errors.Is or
+// IsCreateWithheldByPolicy; it survives the wrapping and a status-write conflict.
+// The absent-with-create-withheld path where other actions are allowed returns
+// nil, not this error.
+var ErrCreateWithheldByPolicy = errors.New(errExternalResourceNotExist)
+
+// IsCreateWithheldByPolicy reports whether err is, or wraps,
+// ErrCreateWithheldByPolicy.
+func IsCreateWithheldByPolicy(err error) bool {
+	return errors.Is(err, ErrCreateWithheldByPolicy)
+}
+
 // Event reasons.
 // ReasonReadyNotSetAfterObserve is the reason of the Warning event the runtime
 // records when a provider breaks the Ready contract: Observe succeeded but left
@@ -1360,8 +1375,8 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	// not parse (D2: an invalid policy acts on nothing).
 	if p := meta.ManagementDecision(managed).Policy; !observation.ResourceExists &&
 		!p.Allows(managementpolicy.Create) && !p.Allows(managementpolicy.Update) && !p.Allows(managementpolicy.Delete) {
-		throttledRecorder.Event(managed, event.Warning(reasonAbsentUnderPolicy, actionObserveExternalResource, errors.New(errExternalResourceNotExist)))
-		passErr := errors.Wrap(errors.New(errExternalResourceNotExist), errReconcileObserve)
+		throttledRecorder.Event(managed, event.Warning(reasonAbsentUnderPolicy, actionObserveExternalResource, ErrCreateWithheldByPolicy))
+		passErr := errors.Wrap(ErrCreateWithheldByPolicy, errReconcileObserve)
 		managed.SetConditions(start.keep(prv1.CreateWithheldByPolicy(createWithheldMessage(managed))), prv1.ReconcileError(passErr))
 		if err := writeStatus(passErr); err != nil {
 			return reconcile.Result{}, err

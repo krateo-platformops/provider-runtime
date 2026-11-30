@@ -196,6 +196,83 @@ func TestReconcileErrorHookNotCalledOnDeferral(t *testing.T) {
 	}
 }
 
+func absentObserve(context.Context, resource.Managed) (ExternalObservation, error) {
+	return ExternalObservation{ResourceExists: false}, nil
+}
+
+// The observe-only absent pass returns an error that IsCreateWithheldByPolicy
+// recognises, with its text and conditions unchanged, and the hook receives it.
+func TestIsCreateWithheldByPolicyObserveOnlyAbsent(t *testing.T) {
+	h := &hookRecorder{}
+	r := hookReconciler(map[string]string{meta.AnnotationKeyManagementPolicy: meta.ManagementPolicyObserve},
+		absentObserve, h, nil, nil, nil)
+
+	_, err := r.Reconcile(context.Background(), request("a"))
+	if !IsCreateWithheldByPolicy(err) {
+		t.Fatalf("IsCreateWithheldByPolicy(%v) = false, want true", err)
+	}
+	if !errors.Is(err, ErrCreateWithheldByPolicy) {
+		t.Errorf("errors.Is(err, ErrCreateWithheldByPolicy) = false for %v", err)
+	}
+	if got, want := err.Error(), "observe failed: external resource does not exist"; got != want {
+		t.Errorf("error text = %q, want %q", got, want)
+	}
+	if len(h.calls) != 1 || !IsCreateWithheldByPolicy(h.calls[0].err) {
+		t.Fatalf("hook calls = %+v, want one call whose error IsCreateWithheldByPolicy", h.calls)
+	}
+	if got := h.calls[0].ready.Reason; got != prv1.ReasonCreateWithheldByPolicy {
+		t.Errorf("Ready reason = %q, want %q", got, prv1.ReasonCreateWithheldByPolicy)
+	}
+}
+
+// A status write that conflicts on the observe-only absent pass wraps the pass's
+// error; the sentinel is still found.
+func TestIsCreateWithheldByPolicyThroughStatusConflict(t *testing.T) {
+	conflict := kerrors.NewConflict(schema.GroupResource{Resource: "manageds"}, "a", errors.New("modified"))
+	h := &hookRecorder{}
+	r := hookReconciler(map[string]string{meta.AnnotationKeyManagementPolicy: meta.ManagementPolicyObserve},
+		absentObserve, h, nil, nil, conflict)
+
+	_, err := r.Reconcile(context.Background(), request("a"))
+	if err == nil {
+		t.Fatal("Reconcile returned a nil error, want the status conflict")
+	}
+	var sce *statusConflictError
+	if !errors.As(err, &sce) {
+		t.Fatalf("error %v is not a statusConflictError", err)
+	}
+	if !IsCreateWithheldByPolicy(err) {
+		t.Errorf("IsCreateWithheldByPolicy(%v) = false through a status conflict, want true", err)
+	}
+}
+
+func TestIsCreateWithheldByPolicyFalseElsewhere(t *testing.T) {
+	if IsCreateWithheldByPolicy(nil) {
+		t.Error("IsCreateWithheldByPolicy(nil) = true, want false")
+	}
+	if IsCreateWithheldByPolicy(ReadyAssessed(errors.New("external resource does not exist"))) {
+		t.Error("a provider error wrapped with ReadyAssessed is not the sentinel")
+	}
+
+	h := &hookRecorder{}
+	r := hookReconciler(nil, func(context.Context, resource.Managed) (ExternalObservation, error) {
+		return ExternalObservation{}, errors.New("boom")
+	}, h, nil, nil, nil)
+	_, err := r.Reconcile(context.Background(), request("a"))
+	if err == nil || IsCreateWithheldByPolicy(err) {
+		t.Errorf("generic Observe error %v: IsCreateWithheldByPolicy must be false", err)
+	}
+
+	// Absent with create withheld but another action allowed: nil, not the sentinel.
+	h = &hookRecorder{}
+	r = hookReconciler(map[string]string{meta.AnnotationKeyManagementPolicy: "observe,update"},
+		absentObserve, h, nil, nil, nil)
+	_, err = r.Reconcile(context.Background(), request("a"))
+	if err != nil || len(h.calls) != 0 {
+		t.Errorf("observe,update absent: err = %v, hook calls = %d, want nil and 0", err, len(h.calls))
+	}
+}
+
 // A nil fn is a no-op: Reconcile still returns the error.
 func TestWithReconcileErrorHookNilIsNoop(t *testing.T) {
 	m := &fake.Manager{
