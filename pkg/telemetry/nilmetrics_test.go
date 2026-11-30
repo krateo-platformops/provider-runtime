@@ -68,10 +68,9 @@ func TestSetupDisabledMetricsIsACredentialUseRecorder(t *testing.T) {
 	if m != nil {
 		t.Fatalf("Setup with metrics off returned %v, not a nil *Metrics", m)
 	}
+	// A nil *Metrics held in an interface is a non-nil interface, so
+	// credentialuse's nil check can't replace it with NopMetrics.
 	var r credentialuse.MetricsRecorder = m
-	if r == nil {
-		t.Fatal("a nil *Metrics in an interface is expected to be a non-nil interface")
-	}
 	const kind = "Repo.git.krateo.io"
 	calls := map[string]func(){
 		"HeldObjects":      func() { r.HeldObjects(kind, 1) },
