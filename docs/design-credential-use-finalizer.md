@@ -17,7 +17,7 @@ it. Reopen when a consumer shows a holder whose `Connect` or `Delete` reads a
 Secret, where a missing Secret makes the delete fail and keep its finalizer (a
 fatal teardown), in a namespace that can be torn down while the holder exists.
 Ask both questions: does it read, and is the failure fatal. See
-[the log entry](./log.md#2026-11-29--credential-use-parked-no-adopter-needs-it).
+[the log entry](./log.md#2026-11-30--credential-use-parked-no-adopter-needs-it).
 
 **Status before that:** built, revision 18, released as v1.22.0: the first credential-use
 tag holds direct refs only (below). The build followed

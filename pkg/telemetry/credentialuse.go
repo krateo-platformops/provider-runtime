@@ -101,87 +101,141 @@ func holderKind(k string) metric.MeasurementOption {
 	return metric.WithAttributes(AttrHolderKind.String(k))
 }
 
+// Every method below is a no-op on a nil *Metrics, which Setup returns when
+// metrics are disabled, as the rest of *Metrics are.
+
 // HeldObjects implements credentialuse.MetricsRecorder.
 func (m *Metrics) HeldObjects(holderKindLabel string, n int) {
+	if m == nil {
+		return
+	}
 	m.cu.heldObjects.Record(context.Background(), int64(n), holderKind(holderKindLabel))
 }
 
 // WaitingObjects implements credentialuse.MetricsRecorder.
 func (m *Metrics) WaitingObjects(holderKindLabel string, n int) {
+	if m == nil {
+		return
+	}
 	m.cu.waitingObjects.Record(context.Background(), int64(n), holderKind(holderKindLabel))
 }
 
 // IndexFillRatio implements credentialuse.MetricsRecorder.
 func (m *Metrics) IndexFillRatio(holderKindLabel string, ratio float64) {
+	if m == nil {
+		return
+	}
 	m.cu.indexFillRatio.Record(context.Background(), ratio, holderKind(holderKindLabel))
 }
 
 // Degraded implements credentialuse.MetricsRecorder.
 func (m *Metrics) Degraded(holderKindLabel, reason string) {
+	if m == nil {
+		return
+	}
 	m.cu.degraded.Add(context.Background(), 1, metric.WithAttributes(AttrHolderKind.String(holderKindLabel), AttrDegradedReason.String(reason)))
 }
 
 // RefsNotHeld implements credentialuse.MetricsRecorder.
 func (m *Metrics) RefsNotHeld(holderKindLabel string) {
+	if m == nil {
+		return
+	}
 	m.cu.refsNotHeld.Add(context.Background(), 1, holderKind(holderKindLabel))
 }
 
 // RefsConflicting implements credentialuse.MetricsRecorder.
 func (m *Metrics) RefsConflicting(holderKindLabel, asked string) {
+	if m == nil {
+		return
+	}
 	m.cu.refsConflicting.Add(context.Background(), 1, metric.WithAttributes(AttrHolderKind.String(holderKindLabel), AttrAsked.String(asked)))
 }
 
 // ConsentWithdrawn implements credentialuse.MetricsRecorder.
 func (m *Metrics) ConsentWithdrawn(holderKindLabel string) {
+	if m == nil {
+		return
+	}
 	m.cu.consentWithdrawn.Add(context.Background(), 1, holderKind(holderKindLabel))
 }
 
 // RefsReadDenied implements credentialuse.MetricsRecorder.
 func (m *Metrics) RefsReadDenied(holderKindLabel string) {
+	if m == nil {
+		return
+	}
 	m.cu.refsReadDenied.Add(context.Background(), 1, holderKind(holderKindLabel))
 }
 
 // IndexTampered implements credentialuse.MetricsRecorder.
 func (m *Metrics) IndexTampered(holderKindLabel string) {
+	if m == nil {
+		return
+	}
 	m.cu.indexTampered.Add(context.Background(), 1, holderKind(holderKindLabel))
 }
 
 // UnrecordedReads implements credentialuse.MetricsRecorder.
 func (m *Metrics) UnrecordedReads(holderKindLabel string) {
+	if m == nil {
+		return
+	}
 	m.cu.unrecordedReads.Add(context.Background(), 1, holderKind(holderKindLabel))
 }
 
 // AdmissionDenied implements credentialuse.MetricsRecorder.
 func (m *Metrics) AdmissionDenied(holderKindLabel string) {
+	if m == nil {
+		return
+	}
 	m.cu.admissionDenied.Add(context.Background(), 1, holderKind(holderKindLabel))
 }
 
 // ReleaseRejected implements credentialuse.MetricsRecorder.
 func (m *Metrics) ReleaseRejected(holderKindLabel string) {
+	if m == nil {
+		return
+	}
 	m.cu.releaseRejected.Add(context.Background(), 1, holderKind(holderKindLabel))
 }
 
 // DisownUnreadable implements credentialuse.MetricsRecorder.
 func (m *Metrics) DisownUnreadable(holderKindLabel string, n int) {
+	if m == nil {
+		return
+	}
 	m.cu.disownUnreadable.Record(context.Background(), int64(n), holderKind(holderKindLabel))
 }
 
 // RefusedHolders implements credentialuse.MetricsRecorder.
 func (m *Metrics) RefusedHolders(holderKindLabel string, n int) {
+	if m == nil {
+		return
+	}
 	m.cu.refusedHolders.Record(context.Background(), int64(n), holderKind(holderKindLabel))
 }
 
 // IndexReadDenied implements credentialuse.MetricsRecorder.
 func (m *Metrics) IndexReadDenied(holderKindLabel string) {
+	if m == nil {
+		return
+	}
 	m.cu.indexReadDenied.Add(context.Background(), 1, holderKind(holderKindLabel))
 }
 
 // DisownRestarts implements credentialuse.MetricsRecorder.
 func (m *Metrics) DisownRestarts(holderKindLabel string) {
+	if m == nil {
+		return
+	}
 	m.cu.disownRestarts.Add(context.Background(), 1, holderKind(holderKindLabel))
 }
 
 // CRDWriteStarved implements credentialuse.MetricsRecorder.
 func (m *Metrics) CRDWriteStarved(holderKindLabel string) {
+	if m == nil {
+		return
+	}
 	m.cu.crdWriteStarved.Add(context.Background(), 1, holderKind(holderKindLabel))
 }

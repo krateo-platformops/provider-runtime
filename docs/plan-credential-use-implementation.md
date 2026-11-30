@@ -19,7 +19,7 @@ stack has merged.
 **The first tag refuses chains** (the user's decision, 2026-11-24): it
 supports direct refs only, and a ref with a `Next` gets a clear error.
 Chains (PR 4) stay built and tested; shipping them is parked (decided
-2026-11-29, see [the log](./log.md#2026-11-29--credential-use-parked-no-adopter-needs-it)). See "The
+2026-11-29, see [the log](./log.md#2026-11-30--credential-use-parked-no-adopter-needs-it)). See "The
 first tag refuses chains" after PR 8, and design §9.
 
 `pkg/reconciler/reconciler.go` hasn't changed since `77cce67`, so the design's
