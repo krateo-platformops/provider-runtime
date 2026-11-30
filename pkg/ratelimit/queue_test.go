@@ -316,14 +316,20 @@ func idleWorkers(q *gatedQueue[string]) int {
 func TestFreedSlotsGoRoundRobinAcrossQueues(t *testing.T) {
 	g, _ := saturationGovernor(t, 4, "healthy", false)
 	a, b := gated(t, g, "rr-a"), gated(t, g, "rr-b")
-	gotA, _ := workers(a, 1)
-	gotB, _ := workers(b, 1)
 	bothIdle := func() bool { return idleWorkers(a) == 1 && idleWorkers(b) == 1 }
-	eventually(t, "both queues' workers waiting", bothIdle)
+	// The items come first, then the workers. With workers already idle, a
+	// dispatch that a worker starts as it goes idle can run its owed pass
+	// before an Add and its lent pass after it. The first slot then goes
+	// through the lent cursor and leaves the owed one where it was, so the
+	// first freed slot can go back to the same queue. That is the two cursors
+	// as designed, but not the order this test checks. With every item queued
+	// before any worker is idle, every grant is an owed one.
 	for i := range 3 {
 		a.Add("a" + strconv.Itoa(i))
 		b.Add("b" + strconv.Itoa(i))
 	}
+	gotA, _ := workers(a, 1)
+	gotB, _ := workers(b, 1)
 	var order []string
 	queueOf := map[string]*gatedQueue[string]{}
 	for range 6 {
