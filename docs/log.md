@@ -12,6 +12,27 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-11-29 — v1.23.0: a conflict at update and delete requeues; conflicts log at Debug
+- **A conflict from `ExternalClient.Update` or `Delete` requeues**, rate-limited,
+  with no error, as one from Connect, Observe and Create already did. Before, it
+  returned a `ReconcileError`, a Warning event and error backoff. A provider whose
+  `Update` writes the managed object itself, and races another controller's
+  status write after create, hit it. Nothing extra is written at a conflict in
+  `Delete`: the next pass observes again.
+- **Conflicts log at Debug, not ERROR, at seven sites**: finalizer add and
+  removal (both paths), connect, observe, the create-pending write and the
+  external create. They requeued already; only the log was wrong. The
+  critical-annotation stamp after a failed create still runs for a conflict,
+  before the requeue.
+- **The tracing contract gains two step values** on `k8s.conflict`: `update` and
+  `delete` (`tracing.StepUpdate`, `tracing.StepDelete`, listed by
+  `tracing.Steps()`). A consumer that switches on the step handles them or
+  ignores them. [design-tracing](./design-tracing.md) §4.5 has the list.
+- **Status conflicts are unchanged**: a status-write conflict is still the
+  pass's error ([design](./design-status-write-conflict.md) §12 Q2).
+- **A minor release**; the maintainer chose the number, v1.23.0 (decided
+  2026-11-29).
+
 ## 2026-11-28 — v1.22.0: credential-use holds credentials, direct refs only
 - **What it is.** `pkg/credentialuse` and the reconciler's adapter hold the
   Secrets, and the objects that lead to them, that a managed resource reads in
