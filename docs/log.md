@@ -12,6 +12,27 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-11-30 — v1.24.0 (unreleased, minor): `WithReconcileErrorHook`
+- **What it is.** An opt-in reconciler option,
+  `WithReconcileErrorHook(fn ReconcileErrorHook)`, that calls
+  `fn(ctx, mg, err)` once on every `Reconcile` that returns a non-nil error,
+  just before it returns and after the pass's status write. `ctx` is
+  `Reconcile`'s own, so the reconcile ID, the logger and the span are on it; `mg`
+  is the object as the pass left it; `err` is the exact error returned. It is
+  implemented in one place, where the top-level `Reconcile` returns, so a future
+  error site is covered too. It isn't called on a nil error (success, a conflict
+  requeue, a deferral, a paused or a missing object), nor when the object could
+  not be read. [usage](./usage.md#the-pieces-you-opt-into) has the guide.
+- **Why.** A consumer that logs one line per refused reconcile, matched by
+  reconcile ID to controller-runtime's "Reconciler error" line, so that an alert
+  can exclude the expected refusals, can't see every refusal from its
+  `ExternalClient`: the observe-only policy with the resource absent is decided in
+  the runtime. The hook covers it, without the runtime knowing the consumer's
+  vocabulary.
+- **No behaviour change without it**, and a nil `fn` is a no-op. The error the
+  observe-only, resource-absent pass returns is unchanged (decided 2026-11-21).
+  The option was decided 2026-11-29 for v1.24.0, a minor release.
+
 ## 2026-11-30 — v1.23.0: a conflict at update and delete requeues; conflicts log at Debug
 - **A conflict from `ExternalClient.Update` or `Delete` requeues**, rate-limited,
   with no error, as one from Connect, Observe and Create already did. Before, it

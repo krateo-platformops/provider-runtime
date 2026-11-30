@@ -459,6 +459,10 @@ type Reconciler struct {
 	// only (WithAPIReader). nil, the default, gives the plain message.
 	apiReader client.Reader
 
+	// errorHook is called once on a pass that returns an error
+	// (WithReconcileErrorHook), or is nil.
+	errorHook ReconcileErrorHook
+
 	// kind names the managed kind (Kind.group) in reports about it, because a typed object
 	// read through the client does not reliably carry its own TypeMeta.
 	kind string
@@ -809,6 +813,39 @@ func WithAPIReader(rd client.Reader) ReconcilerOption {
 	}
 }
 
+// A ReconcileErrorHook is called once when a pass is about to return a non-nil
+// error from Reconcile, which controller-runtime logs as "Reconciler error" and
+// requeues with backoff. It lets a consumer act once on every such pass, for
+// instance to log a line that carries the reconcile ID
+// (controller.ReconcileIDFromContext(ctx)) and so matches that one.
+//
+// It is called exactly once per Reconcile call that returns a non-nil error,
+// just before Reconcile returns, after the pass's status write if there was one.
+// The arguments are the context of the pass (Reconcile's own, with the reconcile
+// span, so the reconcile ID, the logger and the active span are all on it), the
+// managed object as the pass left it, whose conditions are what was just written
+// or attempted, and the exact error Reconcile returns.
+//
+// It isn't called when Reconcile returns a nil error: a success, a rate-limited
+// requeue after a conflict, a deferral, a paused object or a missing one. It
+// isn't called either when the object could not be read, or the credential-use
+// source was not ready: there is no object to hand over, and the error is the
+// Get's or the source's own. It isn't called when the pass panics.
+//
+// The hook runs synchronously on the reconcile goroutine, so it must be quick.
+// It must not write to the managed object, which the reconciler still owns. A
+// panic in it is the consumer's: the reconciler adds no recover.
+type ReconcileErrorHook func(ctx context.Context, mg resource.Managed, err error)
+
+// WithReconcileErrorHook sets the hook Reconcile calls once on every pass that
+// returns an error (ReconcileErrorHook). Without it, or with a nil fn, nothing
+// is called and Reconcile behaves as before.
+func WithReconcileErrorHook(fn ReconcileErrorHook) ReconcilerOption {
+	return func(r *Reconciler) {
+		r.errorHook = fn
+	}
+}
+
 // NewReconciler returns a Reconciler that reconciles managed resources of the
 // supplied ManagedKind with resources in an external system such as a cloud
 // provider API. It panics if asked to reconcile a managed resource kind that is
@@ -936,6 +973,23 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		return reconcile.Result{}, errors.Wrap(err, errGetManaged)
 	}
 
+	var cup credentialUsePass
+
+	// The error hook (WithReconcileErrorHook), here and nowhere else: past the Get, so the object
+	// was read, and registered after the span's end above, so it runs first and the span is still
+	// active. A panic skips it. The object is the one the pass left, which is the re-read one if
+	// credential-use moved it.
+	defer func() {
+		if r.errorHook == nil || err == nil || panicked {
+			return
+		}
+		obj := managed
+		if cup.reread != nil {
+			obj = cup.reread
+		}
+		r.errorHook(spanCtx, obj, err)
+	}()
+
 	ctx, cancel := context.WithDeadline(spanCtx, deadline)
 	defer cancel()
 	externalCtx, externalCancel := context.WithDeadline(ctx, started.Add(r.timeout))
@@ -945,7 +999,6 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		externalCtx = ratelimit.WithSink(externalCtx, r.governor)
 	}
 
-	var cup credentialUsePass
 	result, err = r.reconcile(ctx, externalCtx, log, managed, pass, &cup)
 	panicked = false
 	return cup.requeue(result, err), err
