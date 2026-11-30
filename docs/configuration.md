@@ -187,6 +187,8 @@ so the two runtimes give every value the same meaning
     `Ready=False/CreateWithheldByPolicy`: only a human changes it. Synced is
     `True`, except under an observe-only policy, where the pass is a
     `ReconcileError` with an `ExternalResourceAbsentUnderPolicy` Warning event.
+    That error wraps `reconciler.ErrCreateWithheldByPolicy` (v1.25.0; test it
+    with `IsCreateWithheldByPolicy`).
   - A drifted resource whose update is withheld reads
     `Ready=True/UpdateWithheldByPolicy` when `Observe` reported it healthy.
     An unhealthy `Ready` keeps the provider's status and reason, with
