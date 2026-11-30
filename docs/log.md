@@ -12,7 +12,7 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
-## 2026-11-29 — v1.24.0 (unreleased, minor): `WithReconcileErrorHook`
+## 2026-11-30 — v1.24.0 (unreleased, minor): `WithReconcileErrorHook`
 - **What it is.** An opt-in reconciler option,
   `WithReconcileErrorHook(fn ReconcileErrorHook)`, that calls
   `fn(ctx, mg, err)` once on every `Reconcile` that returns a non-nil error,
@@ -32,6 +32,44 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 - **No behaviour change without it**, and a nil `fn` is a no-op. The error the
   observe-only, resource-absent pass returns is unchanged (decided 2026-11-21).
   The option was decided 2026-11-29 for v1.24.0, a minor release.
+
+## 2026-11-30 — v1.23.0: a conflict at update and delete requeues; conflicts log at Debug
+- **A conflict from `ExternalClient.Update` or `Delete` requeues**, rate-limited,
+  with no error, as one from Connect, Observe and Create already did. Before, it
+  returned a `ReconcileError`, a Warning event and error backoff. A provider whose
+  `Update` writes the managed object itself, and races another controller's
+  status write after create, hit it. Nothing extra is written at a conflict in
+  `Delete`: the next pass observes again.
+- **On a conflict at `Update` or `Delete` nothing is written,** so an object
+  whose first pass meets one shows no `Synced` condition until a later pass
+  succeeds; before, it showed `ReconcileError`.
+- **Conflicts log at Debug, not ERROR, at seven sites**: finalizer add and
+  removal (both paths), connect, observe, the create-pending write and the
+  external create. They requeued already; only the log was wrong. The
+  critical-annotation stamp after a failed create still runs for a conflict,
+  before the requeue.
+- **The tracing contract gains two step values** on `k8s.conflict`: `update` and
+  `delete` (`tracing.StepUpdate`, `tracing.StepDelete`, listed by
+  `tracing.Steps()`). A consumer that switches on the step handles them or
+  ignores them. [design-tracing](./design-tracing.md) §4.5 has the list.
+- **Status conflicts are unchanged**: a status-write conflict is still the
+  pass's error ([design](./design-status-write-conflict.md) §12 Q2).
+- **A minor release**; the maintainer chose the number, v1.23.0 (decided
+  2026-11-29).
+
+## 2026-11-29 — v1.22.1: credential-use with OpenTelemetry metrics off no longer panics
+- **The defect.** `telemetry.Setup` returns a nil `*Metrics` when metrics are
+  disabled, and every method of `*Metrics` is a no-op on it, except the 17
+  credential-use ones, which dereferenced it. With credential-use on and metrics
+  off, the process panicked at the first index fill (`(*Metrics).IndexFillRatio`
+  with a nil receiver): a consumer crash-looped on it. A nil `*Metrics` stored in
+  a `credentialuse.MetricsRecorder` is a non-nil interface, so neither
+  `credentialuse` nor the reconciler's wiring replaced it with `NopMetrics`.
+- **The fix.** Every credential-use method of `*Metrics` is now a no-op on a nil
+  receiver, as the rest already were. **A patch release, no API change**:
+  passing the `*Metrics` from `Setup` to `reconciler.WithMetrics` is correct with
+  metrics on or off. Tests iterate over every exported method of `*Metrics` on a
+  nil receiver, so a future method can't repeat it.
 
 ## 2026-11-28 — v1.22.0: credential-use holds credentials, direct refs only
 - **What it is.** `pkg/credentialuse` and the reconciler's adapter hold the
