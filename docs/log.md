@@ -12,7 +12,38 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
-## 2026-11-30 — v1.25.0 (unreleased, minor): `ErrCreateWithheldByPolicy`
+## 2026-11-30 — credential-use parked: no adopter needs it
+- **Decision** (the maintainer, 2026-11-29). `pkg/credentialuse`, shipped in
+  v1.22.0 with direct refs only, is **parked**. Reference chains won't be
+  built, and no further credential-use work happens, until a consumer shows a
+  need. v1.22.0's code stays as shipped, and does nothing unless a provider opts
+  in with a `CredentialRefsProvider` ([the design](./design-credential-use-finalizer.md), §15).
+  Not a release: no version.
+- **Why.** A hold protects only an unrecoverable loss: a holder being deleted
+  that still needs its Secret (its `Connect` or `Delete` reads it) while the
+  Secret's namespace is torn down (design §5). A Secret deleted in a live
+  namespace is released after the grace, so delete-and-recreate rotation works.
+  - core-provider withdrew its adoption: its composition `Delete` no longer
+    reads the chart or its credentials (core-provider#409, 2.13.77), so the hold
+    protected only against namespace deletion, which didn't justify the
+    lifecycle cost.
+  - oasgen-provider, the only other planned adopter and the reason for chains,
+    never fetches a Secret object on any path (its `Connect` and `Delete` walk
+    the Configuration chain only for ref names, to size RBAC), and its `Delete`
+    is non-fatal on every teardown by design. The hold would protect nothing.
+  - provider-runtime's reconciler reads no Secret before `Connect`
+    (`r.external.Connect`, `pkg/reconciler/reconciler.go`); `resource.GetSecret`
+    is a helper providers call themselves.
+- **When to reopen.** A consumer shows a holder whose `Connect` or `Delete`
+  reads a Secret, where a missing Secret makes the delete fail and keep its
+  finalizer (a fatal teardown), in a namespace that can be torn down while the
+  holder exists. Ask both questions: does it read, and is the failure fatal.
+- **Parked with it:** the chained stress sub-test item (ESTABLISHED-UNHELD, 7 of
+  300; a hole or a design choice, both readings in #152), chains' walk order and
+  Missing-middle-hop behaviour, `PerNamePoll`, CRD-gone items 4 and 5, the
+  discovery scope check, and the stale mutants of the stress scripts.
+
+## 2026-11-30 — v1.25.0: `ErrCreateWithheldByPolicy`
 - **What it is.** An exported sentinel, `reconciler.ErrCreateWithheldByPolicy`,
   and a predicate, `IsCreateWithheldByPolicy(err)`. The one pass where the runtime
   writes a failed Ready itself and returns an error, the observe-only policy with
@@ -26,7 +57,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   is withheld while another action is allowed returns no error, so there is
   nothing to recognise. The number was chosen by the maintainer, 2026-11-30.
 
-## 2026-11-30 — v1.24.0 (unreleased, minor): `WithReconcileErrorHook`
+## 2026-11-30 — v1.24.0: `WithReconcileErrorHook`
 - **What it is.** An opt-in reconciler option,
   `WithReconcileErrorHook(fn ReconcileErrorHook)`, that calls
   `fn(ctx, mg, err)` once on every `Reconcile` that returns a non-nil error,
@@ -71,7 +102,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 - **A minor release**; the maintainer chose the number, v1.23.0 (decided
   2026-11-29).
 
-## 2026-11-29 — v1.22.1: credential-use with OpenTelemetry metrics off no longer panics
+## 2026-11-30 — v1.22.1: credential-use with OpenTelemetry metrics off no longer panics
 - **The defect.** `telemetry.Setup` returns a nil `*Metrics` when metrics are
   disabled, and every method of `*Metrics` is a no-op on it, except the 17
   credential-use ones, which dereferenced it. With credential-use on and metrics

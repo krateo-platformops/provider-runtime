@@ -9,7 +9,17 @@ timestamp: 2026-11-28T00:00:00Z
 
 # Credential-use finalizer
 
-**Status:** built, revision 18, released as v1.22.0: the first credential-use
+**Status: parked (decided 2026-11-29).** The code shipped in v1.22.0 stays as it
+is, and does nothing unless a provider opts in with a `CredentialRefsProvider`
+(§15). Reference chains won't be built, and no further credential-use work
+happens, until a consumer needs it. Every "next release" below is parked with
+it. Reopen when a consumer shows a holder whose `Connect` or `Delete` reads a
+Secret, where a missing Secret makes the delete fail and keep its finalizer (a
+fatal teardown), in a namespace that can be torn down while the holder exists.
+Ask both questions: does it read, and is the failure fatal. See
+[the log entry](./log.md#2026-11-30--credential-use-parked-no-adopter-needs-it).
+
+**Status before that:** built, revision 18, released as v1.22.0: the first credential-use
 tag holds direct refs only (below). The build followed
 [the implementation plan](./plan-credential-use-implementation.md), eleven
 stacked PRs. §19 records what the build found, and the user guide is
@@ -25,7 +35,7 @@ dropped lines and Disown's settling (§17, "Revision 18").
 **The first tag holds direct refs only** (the user's decision, 2026-11-24).
 A ref with a `Next`, a chain, is refused with a clear error, before the pass
 looks at the list. §9 says what that looks like and why; the chain design in §9 and
-§10.4 is built and tested, and ships in the next release.
+§10.4 is built and tested; shipping them is parked (see Status).
 
 §17 maps every review item to the section that resolves it, and §18 holds
 what is still open.
@@ -2919,7 +2929,7 @@ must not queue behind a saturated external API.
 Reviews of the built feature found defects that only chains reach. So the
 chain code stays, and stays tested, but nothing in production reaches it:
 `Acquire` refuses a list in which any ref has a `Next`, with
-`ErrChainsNotSupported`. The next release removes the refusal. Until then:
+`ErrChainsNotSupported`. Removing the refusal is parked (see Status). Until then:
 
 - **What to do.** Name each object Connect reads as a ref of its own, with a
   nil `Next`. An intermediate object may be named so, and is held, but what
