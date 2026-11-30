@@ -12,6 +12,20 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-11-29 — v1.22.1: credential-use with OpenTelemetry metrics off no longer panics
+- **The defect.** `telemetry.Setup` returns a nil `*Metrics` when metrics are
+  disabled, and every method of `*Metrics` is a no-op on it, except the 17
+  credential-use ones, which dereferenced it. With credential-use on and metrics
+  off, the process panicked at the first index fill (`(*Metrics).IndexFillRatio`
+  with a nil receiver): a consumer crash-looped on it. A nil `*Metrics` stored in
+  a `credentialuse.MetricsRecorder` is a non-nil interface, so neither
+  `credentialuse` nor the reconciler's wiring replaced it with `NopMetrics`.
+- **The fix.** Every credential-use method of `*Metrics` is now a no-op on a nil
+  receiver, as the rest already were. **A patch release, no API change**:
+  passing the `*Metrics` from `Setup` to `reconciler.WithMetrics` is correct with
+  metrics on or off. Tests iterate over every exported method of `*Metrics` on a
+  nil receiver, so a future method can't repeat it.
+
 ## 2026-11-28 — v1.22.0: credential-use holds credentials, direct refs only
 - **What it is.** `pkg/credentialuse` and the reconciler's adapter hold the
   Secrets, and the objects that lead to them, that a managed resource reads in
