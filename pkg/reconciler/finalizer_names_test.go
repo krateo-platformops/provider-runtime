@@ -12,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	prv1 "github.com/krateo-platformops/provider-runtime/apis/common/v1"
 	"github.com/krateo-platformops/provider-runtime/pkg/credentialuse"
 	pmeta "github.com/krateo-platformops/provider-runtime/pkg/meta"
 	"github.com/krateo-platformops/provider-runtime/pkg/resource"
@@ -232,6 +233,32 @@ func TestLivePassWritesTheQualifiedName(t *testing.T) {
 				t.Errorf("update calls = %d in %v, want %d (v1.25.0: %v)", updates(gops), gops, wantUpdates, wops)
 			}
 		})
+	}
+}
+
+// The swap is one write in the middle of a pass, and the pass's own status
+// write comes after it. The swap takes back only the new resourceVersion from
+// the server's answer, so that status write carries the current one: it
+// doesn't conflict, and it writes what Observe set in memory in the same
+// pass. A swap that left the object at the old resourceVersion would turn the
+// first pass on every existing object into a conflict and a requeue.
+func TestSwapPassWritesStatusWithoutConflict(t *testing.T) {
+	srv := newTraceServer(t, finalizerWidget(false, false, FinalizerName))
+	p := &widgetProvider{ops: srv.ops, exists: func(*Widget) bool { return true }}
+	r := NewReconciler(&fake.Manager{Client: srv.c, Scheme: srv.scheme}, resource.ManagedKind(widgetGVK), WithExternalConnecter(p))
+	res, err := r.Reconcile(context.Background(), reqFor("w"))
+	if err != nil || isRateLimitedRequeue(res) {
+		t.Fatalf("Reconcile = %v, %v: the pass after a swap conflicted", res, err)
+	}
+	stored := srv.widget("w")
+	if !slices.Equal(stored.Finalizers, []string{QualifiedFinalizerName}) {
+		t.Errorf("finalizers = %v, want only %q", stored.Finalizers, QualifiedFinalizerName)
+	}
+	if got := stored.GetCondition(prv1.TypeSynced); got.Status != metav1.ConditionTrue {
+		t.Errorf("Synced = %+v: the pass's status write didn't land", got)
+	}
+	if got := stored.GetCondition(prv1.TypeReady); got.Status != metav1.ConditionTrue {
+		t.Errorf("Ready = %+v: what Observe set in memory before the swap was dropped", got)
 	}
 }
 

@@ -218,6 +218,33 @@ func TestManagementPolicyTruthTable(t *testing.T) {
 // cells, and the writes the API server got, for the log.
 func mgmtTableRow(t *testing.T, mp, dp string, st mgmtTableState) ([]string, string) {
 	t.Helper()
+	// The finalizer the default adds since v1.28.0: with the old name a live row
+	// would swap it first (TestManagementPolicyTruthTableFromTheOldFinalizer).
+	return mgmtTableRowSeeded(t, QualifiedFinalizerName, mp, dp, st)
+}
+
+// TestManagementPolicyTruthTableFromTheOldFinalizer runs every row of the
+// table on an object that carries the old finalizer name, as every object
+// does the first time v1.28.0 meets it. The swap is one extra write of the
+// finalizers and nothing else, so every cell is the table's: calls, finalizer
+// kept or removed, conditions, events and result.
+func TestManagementPolicyTruthTableFromTheOldFinalizer(t *testing.T) {
+	for _, mp := range mgmtTableManagementPolicies {
+		for _, dp := range mgmtTableDeletionPolicies {
+			for _, st := range mgmtTableStates {
+				want, _ := mgmtTableRowSeeded(t, QualifiedFinalizerName, mp, dp, st)
+				got, _ := mgmtTableRowSeeded(t, FinalizerName, mp, dp, st)
+				if diff := cmp.Diff(want, got); diff != "" {
+					t.Errorf("management %q, deletion %q, %s: seeded with the old name, the row differs (-qualified, +old):\n%s", mp, dp, st.name, diff)
+				}
+			}
+		}
+	}
+}
+
+// mgmtTableRowSeeded is mgmtTableRow with the object carrying finalizer seed.
+func mgmtTableRowSeeded(t *testing.T, seed, mp, dp string, st mgmtTableState) ([]string, string) {
+	t.Helper()
 	ann := map[string]string{}
 	if mp != "" {
 		ann[meta.AnnotationKeyManagementPolicy] = mp
@@ -226,9 +253,7 @@ func mgmtTableRow(t *testing.T, mp, dp string, st mgmtTableState) ([]string, str
 		ann[meta.AnnotationKeyDeletionPolicy] = dp
 	}
 	w := newWidget("w", ann)
-	// The finalizer the default adds since v1.28.0: with the old name a live row
-	// would swap it, and the cell below would read "removed".
-	w.SetFinalizers([]string{QualifiedFinalizerName})
+	w.SetFinalizers([]string{seed})
 	if st.deleting {
 		ts := metav1.NewTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 		w.SetDeletionTimestamp(&ts)
@@ -261,7 +286,8 @@ func mgmtTableRow(t *testing.T, mp, dp string, st mgmtTableState) ([]string, str
 	case gerr != nil:
 		t.Fatalf("get the stored widget: %v", gerr)
 	default:
-		cells = append(cells, fmt.Sprint(!meta.FinalizerExists(stored, QualifiedFinalizerName)))
+		// "finalizer removed": no name of the runtime's is left.
+		cells = append(cells, fmt.Sprint(!meta.FinalizerExists(stored, QualifiedFinalizerName) && !meta.FinalizerExists(stored, FinalizerName)))
 		cells = append(cells, mgmtConditionCells(stored.GetCondition(prv1.TypeReady))...)
 		cells = append(cells, mgmtConditionCells(stored.GetCondition(prv1.TypeSynced))...)
 	}

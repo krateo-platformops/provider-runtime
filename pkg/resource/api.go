@@ -142,8 +142,12 @@ func (a *MultiNameAPIFinalizer) AddFinalizer(ctx context.Context, obj Object) er
 // its argument with the stored object, which would drop what the pass set in
 // memory and hasn't written yet (the conditions Observe set, for one): a
 // swap on an object that has existed for a while happens in the middle of a
-// pass, and must leave the pass as it was but for one write. A first add on a
-// new object keeps reloading the object, as it always did.
+// pass, and must leave the pass as it was but for one write: one extra
+// metadata write per live object that still carries a legacy name, obj keeps
+// its in-memory state, and only the resourceVersion is copied back. The
+// resourceVersion has to move: the pass's next write, its status write, is
+// guarded by it and would conflict at the old one. A first add on a new
+// object keeps reloading the object, as it always did.
 func (a *MultiNameAPIFinalizer) update(ctx context.Context, obj Object) error {
 	cp, ok := obj.DeepCopyObject().(client.Object)
 	if !ok {
