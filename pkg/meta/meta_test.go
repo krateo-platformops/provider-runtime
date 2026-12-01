@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/krateo-platformops/plumbing/managementpolicy"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -972,5 +973,72 @@ func TestFinalizerExists(t *testing.T) {
 				t.Errorf("tc.args.o.GetFinalizers(...): -want, +got:\n%s", diff)
 			}
 		})
+	}
+}
+
+// TestDeprecatedPolicyHelpersEquivalents pins the equivalents the Deprecated
+// notes name, so an edit cannot make them false.
+func TestDeprecatedPolicyHelpersEquivalents(t *testing.T) {
+	mps := []*string{nil}
+	for _, v := range []string{
+		ManagementPolicyDefault, ManagementPolicyObserveCreateUpdate,
+		ManagementPolicyObserveDelete, ManagementPolicyObserve, "not-a-policy",
+	} {
+		v := v
+		mps = append(mps, &v)
+	}
+	dps := []*string{nil}
+	for _, v := range []string{DeletionPolicyDelete, DeletionPolicyOrphan, "bogus"} {
+		v := v
+		dps = append(dps, &v)
+	}
+	for _, mp := range mps {
+		for _, dp := range dps {
+			ann := map[string]string{}
+			if mp != nil {
+				ann[AnnotationKeyManagementPolicy] = *mp
+			}
+			if dp != nil {
+				ann[AnnotationKeyDeletionPolicy] = *dp
+			}
+			o := &metav1.ObjectMeta{Annotations: ann}
+			d := ManagementDecision(o)
+			for _, v := range []managementpolicy.Verb{managementpolicy.Create, managementpolicy.Update, managementpolicy.Delete} {
+				if got, want := IsActionAllowed(o, string(v)), d.Policy.Allows(v); got != want {
+					t.Errorf("%v: IsActionAllowed(%s) = %v, want Policy.Allows = %v", ann, v, got, want)
+				}
+			}
+			if got, want := ShouldCreate(o), d.May(managementpolicy.Create); got != want {
+				t.Errorf("%v: ShouldCreate = %v, want %v", ann, got, want)
+			}
+			if got, want := ShouldUpdate(o), d.May(managementpolicy.Update); got != want {
+				t.Errorf("%v: ShouldUpdate = %v, want %v", ann, got, want)
+			}
+			if got, want := ShouldDelete(o), d.May(managementpolicy.Delete); got != want {
+				t.Errorf("%v: ShouldDelete = %v, want %v", ann, got, want)
+			}
+			p := d.Policy
+			if got, want := ShouldOnlyObserve(o), !p.Allows(managementpolicy.Create) && !p.Allows(managementpolicy.Update) && !p.Allows(managementpolicy.Delete); got != want {
+				t.Errorf("%v: ShouldOnlyObserve = %v, want %v", ann, got, want)
+			}
+		}
+	}
+}
+
+// TestIsActionAllowedDeleteIgnoresDeletionPolicy pins the difference the
+// IsActionAllowed deprecation note warns about: with the management policy
+// unset and krateo.io/deletion-policy: orphan, the management policy allows
+// delete but the external resource is kept. A caller pairing
+// IsActionAllowed(o, delete) with ShouldDelete must not switch the first to
+// May(Delete), or both would answer false.
+func TestIsActionAllowedDeleteIgnoresDeletionPolicy(t *testing.T) {
+	o := &metav1.ObjectMeta{Annotations: map[string]string{
+		AnnotationKeyDeletionPolicy: DeletionPolicyOrphan,
+	}}
+	if !IsActionAllowed(o, "delete") {
+		t.Error("IsActionAllowed(delete) = false, want true: the management policy alone allows it")
+	}
+	if ShouldDelete(o) {
+		t.Error("ShouldDelete = true, want false: orphan keeps the external resource")
 	}
 }
