@@ -178,7 +178,7 @@ func TestReconcileErrorHookNotCalledOnNilError(t *testing.T) {
 
 func TestReconcileErrorHookNotCalledOnDeferral(t *testing.T) {
 	g := newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: 2})
-	g.Observe(ratelimit.Signal{Key: "ghe.example.com", Throttled: true, RetryAfter: 30 * time.Second})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "ghe.example.com", Throttled: true, RetryAfter: 30 * time.Second})
 
 	srv := newAPIServer(map[string]string{"repo": "ghe.example.com"}, fixedReady, prv1.ReconcileSuccess())
 	conn := &keyedConnector{key: keyFromAnnotation, connect: func(context.Context, resource.Managed) (ExternalClient, error) {

@@ -84,8 +84,8 @@ func TestRateLimitMetrics(t *testing.T) {
 		}
 	}
 
-	g.Observe(ratelimit.Signal{Key: "api.github.com", Throttled: true, RetryAfter: time.Minute})
-	g.Observe(ratelimit.Signal{Key: "dev.azure.com", HasQuota: true, Limit: 200, Remaining: 0})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "api.github.com", Throttled: true, RetryAfter: time.Minute})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "dev.azure.com", HasQuota: true, Limit: 200, Remaining: 0})
 	if _, d := g.Acquire(ctx, "api.github.com"); d == nil {
 		t.Fatal("expected a throttled deferral")
 	}
@@ -145,7 +145,7 @@ func TestLocalCapacityReportsNothingWithSaturationOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g.Observe(ratelimit.Signal{Key: "api.github.com", Throttled: true, RetryAfter: time.Minute})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "api.github.com", Throttled: true, RetryAfter: time.Minute})
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatal(err)
@@ -170,9 +170,9 @@ func TestHoldClampedMetric(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g.Observe(ratelimit.Signal{Key: "api.github.com", Throttled: true, RetryAfter: 24 * time.Hour})
-	g.Observe(ratelimit.Signal{Key: "api.github.com", Throttled: true, ResetAt: time.Now().AddDate(1, 0, 0)})
-	g.Observe(ratelimit.Signal{Key: "dev.azure.com", Throttled: true, RetryAfter: time.Minute})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "api.github.com", Throttled: true, RetryAfter: 24 * time.Hour})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "api.github.com", Throttled: true, ResetAt: time.Now().AddDate(1, 0, 0)})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "dev.azure.com", Throttled: true, RetryAfter: time.Minute})
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatal(err)
@@ -182,6 +182,35 @@ func TestHoldClampedMetric(t *testing.T) {
 	}
 	if got := points(t, rm, "provider_runtime.ratelimit.seconds_to_reset", "key"); got["api.github.com"] > ratelimit.DefaultMaxHold.Seconds() {
 		t.Errorf("seconds_to_reset by key = %v, want api.github.com at most %v", got, ratelimit.DefaultMaxHold.Seconds())
+	}
+}
+
+// The Governor hands Observe's ctx to the counters, and the SDK's synchronous
+// instruments record whatever the ctx's state: a signal reported on a cancelled
+// ctx is still counted.
+func TestSignalCountedOnACancelledContext(t *testing.T) {
+	reader := metric.NewManualReader()
+	provider := metric.NewMeterProvider(metric.WithReader(reader))
+	m, err := newMetrics(provider.Meter("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := ratelimit.New(ratelimit.Options{MaxConcurrentReconciles: 4, Metrics: m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	g.Observe(cancelled, ratelimit.Signal{Key: "api.github.com", Throttled: true, RetryAfter: 24 * time.Hour})
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	if got := points(t, rm, "provider_runtime.ratelimit.signals", "kind"); got["throttled"] != 1 {
+		t.Errorf("signals by kind = %v, want one throttled recorded on a cancelled ctx", got)
+	}
+	if got := points(t, rm, "provider_runtime.ratelimit.hold_clamped", "key"); got["api.github.com"] != 1 {
+		t.Errorf("hold_clamped by key = %v, want 1 recorded on a cancelled ctx", got)
 	}
 }
 

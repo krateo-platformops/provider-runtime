@@ -82,7 +82,7 @@ func TestServerDeadlineIsRespected(t *testing.T) {
 	g, c := testGovernor(t, Options{MaxConcurrentReconciles: 4})
 	start := c.now()
 
-	g.Observe(Signal{Key: "api.github.com", Throttled: true, RetryAfter: 30 * time.Second})
+	g.Observe(context.Background(), Signal{Key: "api.github.com", Throttled: true, RetryAfter: 30 * time.Second})
 
 	_, d := g.Acquire(context.Background(), "api.github.com")
 	if d == nil {
@@ -99,7 +99,7 @@ func TestServerDeadlineIsRespected(t *testing.T) {
 	}
 
 	// A shorter signal arriving later must not move the deadline earlier.
-	g.Observe(Signal{Key: "api.github.com", Throttled: true, RetryAfter: time.Second})
+	g.Observe(context.Background(), Signal{Key: "api.github.com", Throttled: true, RetryAfter: time.Second})
 	c.add(29 * time.Second)
 	_, d = g.Acquire(context.Background(), "api.github.com")
 	if d == nil || d.Reason != DeferThrottled {
@@ -119,7 +119,7 @@ func TestServerDeadlineIsRespected(t *testing.T) {
 func TestThrottleTakesTheLaterOfRetryAfterAndResetAt(t *testing.T) {
 	g, c := testGovernor(t, Options{MaxConcurrentReconciles: 4})
 	later := c.now().Add(90 * time.Second)
-	g.Observe(Signal{Key: "h", Throttled: true, RetryAfter: 10 * time.Second, ResetAt: later})
+	g.Observe(context.Background(), Signal{Key: "h", Throttled: true, RetryAfter: 10 * time.Second, ResetAt: later})
 
 	_, d := g.Acquire(context.Background(), "h")
 	if d == nil || d.Until.Before(later) {
@@ -131,7 +131,7 @@ func TestThrottleTakesTheLaterOfRetryAfterAndResetAt(t *testing.T) {
 // go through at once, at full capacity.
 func TestKeysAreIndependent(t *testing.T) {
 	g, _ := testGovernor(t, Options{MaxConcurrentReconciles: 3})
-	g.Observe(Signal{Key: "ghe.example.com", Throttled: true, RetryAfter: time.Hour})
+	g.Observe(context.Background(), Signal{Key: "ghe.example.com", Throttled: true, RetryAfter: time.Hour})
 
 	if _, d := g.Acquire(context.Background(), "ghe.example.com"); d == nil {
 		t.Fatal("the throttled key was not deferred, so this test shows nothing")
@@ -154,7 +154,7 @@ func TestRecoveryIsAdditive(t *testing.T) {
 	const ceiling = 4
 	g, c := testGovernor(t, Options{MaxConcurrentReconciles: ceiling, RecoveryInterval: 10 * time.Second})
 
-	g.Observe(Signal{Key: "h", Throttled: true, RetryAfter: time.Second})
+	g.Observe(context.Background(), Signal{Key: "h", Throttled: true, RetryAfter: time.Second})
 	if got := g.Capacity("h"); got != 1 {
 		t.Fatalf("capacity after a throttle = %d, want 1", got)
 	}
@@ -185,7 +185,7 @@ func TestRecoveryIsAdditive(t *testing.T) {
 func TestAdvisoryHalvesCapacityWithFloorOne(t *testing.T) {
 	g, _ := testGovernor(t, Options{MaxConcurrentReconciles: 8})
 
-	g.Observe(Signal{Key: "h", HasQuota: true, Limit: 5000, Remaining: 1000})
+	g.Observe(context.Background(), Signal{Key: "h", HasQuota: true, Limit: 5000, Remaining: 1000})
 	if got := g.Capacity("h"); got != 4 {
 		t.Fatalf("capacity = %d after one advisory signal, want 4", got)
 	}
@@ -193,7 +193,7 @@ func TestAdvisoryHalvesCapacityWithFloorOne(t *testing.T) {
 
 	// Azure DevOps's shape: a delay on a served call, no counters.
 	for range 5 {
-		g.Observe(Signal{Key: "h", RetryAfter: 500 * time.Millisecond})
+		g.Observe(context.Background(), Signal{Key: "h", RetryAfter: 500 * time.Millisecond})
 	}
 	if got := g.Capacity("h"); got != 1 {
 		t.Errorf("capacity = %d after repeated advisories, want the floor 1", got)
@@ -206,16 +206,16 @@ func TestAdvisoryHalvesCapacityWithFloorOne(t *testing.T) {
 // halve every GitHub key on every call.
 func TestHealthyQuotaChangesNothing(t *testing.T) {
 	g, c := testGovernor(t, Options{MaxConcurrentReconciles: 8, RecoveryInterval: 10 * time.Second})
-	g.Observe(Signal{Key: "h", HasQuota: true, Limit: 5000, Remaining: 4999, ResetAt: c.now().Add(time.Hour)})
+	g.Observe(context.Background(), Signal{Key: "h", HasQuota: true, Limit: 5000, Remaining: 4999, ResetAt: c.now().Add(time.Hour)})
 	if got := g.Capacity("h"); got != 8 {
 		t.Fatalf("capacity = %d after a healthy quota report, want the ceiling 8", got)
 	}
 
 	// Nor does it hold back recovery: a halved key keeps recovering while
 	// healthy reports keep arriving.
-	g.Observe(Signal{Key: "h", HasQuota: true, Limit: 5000, Remaining: 100})
+	g.Observe(context.Background(), Signal{Key: "h", HasQuota: true, Limit: 5000, Remaining: 100})
 	c.add(11 * time.Second)
-	g.Observe(Signal{Key: "h", HasQuota: true, Limit: 5000, Remaining: 4999, ResetAt: c.now().Add(time.Hour)})
+	g.Observe(context.Background(), Signal{Key: "h", HasQuota: true, Limit: 5000, Remaining: 4999, ResetAt: c.now().Add(time.Hour)})
 	if got := g.Capacity("h"); got != 5 {
 		t.Errorf("capacity = %d, want 5: healthy reports must not restart the clean interval", got)
 	}
@@ -223,7 +223,7 @@ func TestHealthyQuotaChangesNothing(t *testing.T) {
 
 func TestKeylessSignalCreatesNoState(t *testing.T) {
 	g, _ := testGovernor(t, Options{MaxConcurrentReconciles: 4})
-	g.Observe(Signal{Throttled: true, RetryAfter: time.Hour})
+	g.Observe(context.Background(), Signal{Throttled: true, RetryAfter: time.Hour})
 	if n := len(g.Snapshot().Keys); n != 0 {
 		t.Errorf("a keyless signal created %d key state(s); the empty key is not a scope", n)
 	}
@@ -294,9 +294,15 @@ func TestReportIsANoOpWithoutASink(t *testing.T) {
 	Report(context.Background(), Signal{Key: "h", Throttled: true})
 }
 
-type recordingSink struct{ got []Signal }
+type recordingSink struct {
+	got  []Signal
+	ctxs []context.Context
+}
 
-func (r *recordingSink) Observe(s Signal) { r.got = append(r.got, s) }
+func (r *recordingSink) Observe(ctx context.Context, s Signal) {
+	r.ctxs = append(r.ctxs, ctx)
+	r.got = append(r.got, s)
+}
 
 func TestReportReachesTheSinkAndDropsKeylessSignals(t *testing.T) {
 	sink := &recordingSink{}
@@ -371,7 +377,7 @@ func TestCeilingScalesWithRegisteredReconcilers(t *testing.T) {
 // With IgnoreSignals (saturation only), signals change nothing.
 func TestIgnoreSignals(t *testing.T) {
 	g, _ := testGovernor(t, Options{MaxConcurrentReconciles: 4, IgnoreSignals: true})
-	g.Observe(Signal{Key: "h", Throttled: true, RetryAfter: time.Hour})
+	g.Observe(context.Background(), Signal{Key: "h", Throttled: true, RetryAfter: time.Hour})
 	if got := g.Capacity("h"); got != 4 {
 		t.Errorf("capacity = %d, want 4: signals are ignored", got)
 	}
@@ -407,8 +413,8 @@ func TestAcquireAllNeedsASlotInEveryKey(t *testing.T) {
 // every deferral would leak one and the healthy endpoint would seize up.
 func TestAcquireAllHoldsNothingWhileDeferred(t *testing.T) {
 	g, _ := testGovernor(t, Options{MaxConcurrentReconciles: 4})
-	g.Observe(Signal{Key: "z", RetryAfter: time.Second}) // advisory: 4 -> 2
-	g.Observe(Signal{Key: "z", RetryAfter: time.Second}) // advisory: 2 -> 1
+	g.Observe(context.Background(), Signal{Key: "z", RetryAfter: time.Second}) // advisory: 4 -> 2
+	g.Observe(context.Background(), Signal{Key: "z", RetryAfter: time.Second}) // advisory: 2 -> 1
 	held := mustAcquire(t, g, "z")
 	defer held()
 
@@ -448,7 +454,7 @@ func TestAcquireAllDefersOnAThrottledKey(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			g, c := testGovernor(t, Options{MaxConcurrentReconciles: 2})
-			g.Observe(Signal{Key: "throttled", Throttled: true, RetryAfter: time.Minute})
+			g.Observe(context.Background(), Signal{Key: "throttled", Throttled: true, RetryAfter: time.Minute})
 
 			_, d := g.AcquireAll(context.Background(), keys)
 			if d == nil || d.Reason != DeferThrottled || d.Key != "throttled" {
@@ -472,7 +478,7 @@ func TestAcquireAllWaitsForTheLatestDeadline(t *testing.T) {
 			g, _ := testGovernor(t, Options{MaxConcurrentReconciles: 2})
 			later := ""
 			for key, d := range deadlines {
-				g.Observe(Signal{Key: key, Throttled: true, RetryAfter: d})
+				g.Observe(context.Background(), Signal{Key: key, Throttled: true, RetryAfter: d})
 				if d == time.Hour {
 					later = key
 				}
@@ -491,7 +497,7 @@ func TestAcquireAllPrefersAHoldToAFullKey(t *testing.T) {
 	g, _ := testGovernor(t, Options{MaxConcurrentReconciles: 1})
 	held := mustAcquire(t, g, "a")
 	defer held()
-	g.Observe(Signal{Key: "b", Throttled: true, RetryAfter: time.Minute})
+	g.Observe(context.Background(), Signal{Key: "b", Throttled: true, RetryAfter: time.Minute})
 
 	_, d := g.AcquireAll(context.Background(), []string{"a", "b"})
 	if d == nil || d.Reason != DeferThrottled || d.Key != "b" {
@@ -503,11 +509,11 @@ func TestAcquireAllPrefersAHoldToAFullKey(t *testing.T) {
 // or an object on a long hold would keep its other endpoint's capacity down.
 func TestAcquireAllRaisesEveryKey(t *testing.T) {
 	g, c := testGovernor(t, Options{MaxConcurrentReconciles: 4, RecoveryInterval: time.Minute})
-	g.Observe(Signal{Key: "z", RetryAfter: time.Second})
+	g.Observe(context.Background(), Signal{Key: "z", RetryAfter: time.Second})
 	if got := g.Capacity("z"); got != 2 {
 		t.Fatalf("z's capacity = %d, want 2 after an advisory signal", got)
 	}
-	g.Observe(Signal{Key: "a", Throttled: true, RetryAfter: time.Hour})
+	g.Observe(context.Background(), Signal{Key: "a", Throttled: true, RetryAfter: time.Hour})
 
 	c.add(2 * time.Minute)
 	if _, d := g.AcquireAll(context.Background(), []string{"a", "z"}); d == nil || d.Key != "a" {
@@ -602,7 +608,7 @@ func (*deferralCounter) ObserveRateLimit(func() Snapshot) {}
 func TestDeferralMetricNamesTheKeyThatStoppedTheCall(t *testing.T) {
 	m := &deferralCounter{}
 	g, _ := testGovernor(t, Options{MaxConcurrentReconciles: 2, Metrics: m})
-	g.Observe(Signal{Key: "b", Throttled: true, RetryAfter: time.Minute})
+	g.Observe(context.Background(), Signal{Key: "b", Throttled: true, RetryAfter: time.Minute})
 
 	if _, d := g.AcquireAll(context.Background(), []string{"a", "b"}); d == nil {
 		t.Fatal("the call was not deferred, so this test shows nothing")

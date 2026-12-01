@@ -50,7 +50,7 @@ func TestMaxHoldCutsAFarDeadline(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			g, c := testGovernor(t, Options{MaxConcurrentReconciles: 4, MaxHold: tc.maxHold})
 			start := c.now()
-			g.Observe(tc.signal(start))
+			g.Observe(context.Background(), tc.signal(start))
 
 			if got, want := heldUntil(t, g, "h"), start.Add(tc.want); !got.Equal(want) {
 				t.Errorf("Until = %v, want %v: the hold must be cut to the cap", got, want)
@@ -78,7 +78,7 @@ func TestMaxHoldLeavesADeadlineWithinTheCapAlone(t *testing.T) {
 			m := &clampCounter{}
 			g, c := testGovernor(t, Options{MaxConcurrentReconciles: 4, Metrics: m})
 			start := c.now()
-			g.Observe(Signal{Key: "h", Throttled: true, RetryAfter: after})
+			g.Observe(context.Background(), Signal{Key: "h", Throttled: true, RetryAfter: after})
 
 			if got, want := heldUntil(t, g, "h"), start.Add(after); !got.Equal(want) {
 				t.Errorf("Until = %v, want the server's %v", got, want)
@@ -95,7 +95,7 @@ func TestMaxHoldZeroIsNoCap(t *testing.T) {
 	m := &clampCounter{}
 	g, c := testGovernor(t, Options{MaxConcurrentReconciles: 4, MaxHold: new(time.Duration(0)), Metrics: m})
 	start := c.now()
-	g.Observe(Signal{Key: "h", Throttled: true, RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "h", Throttled: true, RetryAfter: day})
 
 	if got, want := heldUntil(t, g, "h"), start.Add(day); !got.Equal(want) {
 		t.Errorf("Until = %v, want the server's %v with no cap", got, want)
@@ -113,7 +113,7 @@ func TestMaxHoldZeroIsNoCap(t *testing.T) {
 func TestARefusalAfterACutHoldHoldsTheKeyAgain(t *testing.T) {
 	g, c := testGovernor(t, Options{MaxConcurrentReconciles: 4})
 	start := c.now()
-	g.Observe(Signal{Key: "h", Throttled: true, RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "h", Throttled: true, RetryAfter: day})
 
 	c.add(DefaultMaxHold)
 	release := mustAcquire(t, g, "h")
@@ -121,7 +121,7 @@ func TestARefusalAfterACutHoldHoldsTheKeyAgain(t *testing.T) {
 	if _, d := g.Acquire(context.Background(), "h"); d == nil || d.Reason != DeferAtCapacity {
 		t.Fatalf("a second call alongside the probe = %+v, want AtCapacity", d)
 	}
-	g.Observe(Signal{Key: "h", Throttled: true, RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "h", Throttled: true, RetryAfter: day})
 	release()
 
 	if got, want := heldUntil(t, g, "h"), start.Add(2*DefaultMaxHold); !got.Equal(want) {
@@ -137,15 +137,15 @@ func TestARefusalAfterACutHoldHoldsTheKeyAgain(t *testing.T) {
 func TestAnEarlierDeadlineNeverShortensACutHold(t *testing.T) {
 	g, c := testGovernor(t, Options{MaxConcurrentReconciles: 4})
 	start := c.now()
-	g.Observe(Signal{Key: "h", Throttled: true, RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "h", Throttled: true, RetryAfter: day})
 
 	c.add(10 * time.Minute)
-	g.Observe(Signal{Key: "h", Throttled: true, RetryAfter: time.Second})
+	g.Observe(context.Background(), Signal{Key: "h", Throttled: true, RetryAfter: time.Second})
 	if got, want := heldUntil(t, g, "h"), start.Add(DefaultMaxHold); !got.Equal(want) {
 		t.Errorf("Until = %v after a shorter signal, want the cut hold's %v", got, want)
 	}
 
-	g.Observe(Signal{Key: "h", Throttled: true, RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "h", Throttled: true, RetryAfter: day})
 	if got, want := heldUntil(t, g, "h"), c.now().Add(DefaultMaxHold); !got.Equal(want) {
 		t.Errorf("Until = %v after a later far signal, want %v", got, want)
 	}
@@ -160,7 +160,7 @@ func TestACutIsLoggedOncePerKey(t *testing.T) {
 	g, c := testGovernor(t, Options{MaxConcurrentReconciles: 4, RecoveryInterval: recovery, Logger: logs})
 	start := c.now()
 
-	g.Observe(Signal{Key: "a", Throttled: true, RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "a", Throttled: true, RetryAfter: day})
 	if n := logs.count(); n != 1 {
 		t.Fatalf("logged %d lines for the first cut, want 1", n)
 	}
@@ -178,15 +178,15 @@ func TestACutIsLoggedOncePerKey(t *testing.T) {
 	}
 
 	// The same key, again during the hold and after it, never clean between.
-	g.Observe(Signal{Key: "a", Throttled: true, RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "a", Throttled: true, RetryAfter: day})
 	c.add(DefaultMaxHold)
-	g.Observe(Signal{Key: "a", Throttled: true, RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "a", Throttled: true, RetryAfter: day})
 	if n := logs.count(); n != 1 {
 		t.Errorf("logged %d lines while the key never went clean, want 1", n)
 	}
 
 	// Another key is logged on its own.
-	g.Observe(Signal{Key: "b", Throttled: true, RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "b", Throttled: true, RetryAfter: day})
 	if n := logs.count(); n != 2 || logs.entry(1)["key"] != "b" {
 		t.Errorf("logs = %v, want a second line for key b", logs.entries)
 	}
@@ -195,9 +195,9 @@ func TestACutIsLoggedOncePerKey(t *testing.T) {
 	// interval like any other: a cut just short of a whole RecoveryInterval
 	// after its hold isn't logged either.
 	c.add(DefaultMaxHold)
-	g.Observe(Signal{Key: "a", Throttled: true, RetryAfter: time.Second})
+	g.Observe(context.Background(), Signal{Key: "a", Throttled: true, RetryAfter: time.Second})
 	c.add(time.Second + recovery - time.Nanosecond)
-	g.Observe(Signal{Key: "a", Throttled: true, RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "a", Throttled: true, RetryAfter: day})
 	if n := logs.count(); n != 2 {
 		t.Errorf("logged %d lines, want 2: key a was clean for less than a RecoveryInterval", n)
 	}
@@ -205,7 +205,7 @@ func TestACutIsLoggedOncePerKey(t *testing.T) {
 	// Clean for a whole RecoveryInterval after the hold: the next cut is a new
 	// episode and is logged.
 	c.add(DefaultMaxHold + recovery)
-	g.Observe(Signal{Key: "a", Throttled: true, RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "a", Throttled: true, RetryAfter: day})
 	if n := logs.count(); n != 3 || logs.entry(2)["key"] != "a" {
 		t.Errorf("logs = %v, want a third line for key a after it went clean", logs.entries)
 	}
@@ -216,12 +216,12 @@ func TestACutIsCounted(t *testing.T) {
 	m := &clampCounter{}
 	g, c := testGovernor(t, Options{MaxConcurrentReconciles: 4, Metrics: m})
 
-	g.Observe(Signal{Key: "a", Throttled: true, RetryAfter: day})
-	g.Observe(Signal{Key: "a", Throttled: true, ResetAt: c.now().AddDate(1, 0, 0)})
-	g.Observe(Signal{Key: "a", Throttled: true, RetryAfter: time.Minute})
-	g.Observe(Signal{Key: "b", Throttled: true, RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "a", Throttled: true, RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "a", Throttled: true, ResetAt: c.now().AddDate(1, 0, 0)})
+	g.Observe(context.Background(), Signal{Key: "a", Throttled: true, RetryAfter: time.Minute})
+	g.Observe(context.Background(), Signal{Key: "b", Throttled: true, RetryAfter: day})
 	// Advisory signals hold nothing, so there is nothing to cut.
-	g.Observe(Signal{Key: "c", RetryAfter: day})
+	g.Observe(context.Background(), Signal{Key: "c", RetryAfter: day})
 
 	if a, b, cc := m.count("a"), m.count("b"), m.count("c"); a != 2 || b != 1 || cc != 0 {
 		t.Errorf("clamps counted a=%d b=%d c=%d, want 2, 1 and 0", a, b, cc)

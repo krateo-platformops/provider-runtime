@@ -135,7 +135,7 @@ type signalRecorder struct {
 	signals []ratelimit.Signal
 }
 
-func (r *signalRecorder) Observe(s ratelimit.Signal) {
+func (r *signalRecorder) Observe(_ context.Context, s ratelimit.Signal) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.signals = append(r.signals, s)

@@ -409,7 +409,10 @@ For Krateo, that's core-provider#310.
     to `Connect` or the `ExternalClient` method into each request
     (`http.NewRequestWithContext`). Or call `ratelimit.Report(ctx, Signal)`
     yourself. Report on successful responses too: Azure DevOps announces a
-    delay on a 200 before it starts refusing.
+    delay on a 200 before it starts refusing. A type of your own that
+    implements `ratelimit.Sink` has `Observe(ctx context.Context, s Signal)`
+    since v1.26.0: ctx is the one given to `Report`, for logs and traces only.
+    Apply the signal even when ctx is already cancelled, and don't wait on it.
   - *Testing.* Call `reconcilertest.AssertReportsRateLimits` in the
     provider's tests. It feeds the provider's call a recorded GitHub 429, a
     recorded Azure DevOps advisory 200 and a healthy GitHub 200, and fails
