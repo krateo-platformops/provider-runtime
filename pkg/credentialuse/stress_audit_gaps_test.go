@@ -602,6 +602,94 @@ func TestAuditGapEstablish(t *testing.T) {
 	}
 }
 
+// A chained pass whose first hop is Missing keeps the record it found, since
+// what lies behind the hop is unknown (§9.1). The holder it establishes then
+// has a ref in its record that the pass itself neither held nor read: CI run
+// 141996412023. §6.7 asks only that some A2 of the holder wrote it after the
+// record began to name it, without a break in the naming, before the finalizer.
+func TestAuditGapEstablishCarried(t *testing.T) {
+	var (
+		t0 = stObj{"Target", "ns", "t0"}
+		t2 = stObj{"Target", "ns", "t2"}
+	)
+	for _, c := range []struct {
+		name string
+		mode stressMode
+		// earlier: what passes before the one that establishes did with t0.
+		// none: nothing; after: an A1 named it and an A2 held it; gap: an A2,
+		// then a record that dropped it, then one that names it again with no
+		// A2; before: an A2 first, and the record named it only afterwards.
+		earlier string
+		spec    string
+		rec     []stObj // what the establishing pass's A1 wrote
+		unheld  string  // why t2 wasn't held; "": it was
+		want    []string
+	}{
+		{"carried, written after it was named, behind a Missing hop", stressChained, "after", "t2", []stObj{t0, t2}, string(cu.ReasonMissing), nil},
+		{"carried, written after it was named, behind a Deleting hop", stressChained, "after", "t2", []stObj{t0, t2}, string(cu.ReasonDeleting), nil},
+		{"carried, written after it was named, in a run without chains", stressPlain, "after", "t2", []stObj{t0, t2}, string(cu.ReasonMissing), nil},
+		{"carried, never written", stressChained, "none", "t2", []stObj{t0, t2}, string(cu.ReasonMissing), []string{"ESTABLISHED-UNHELD"}},
+		{"carried, written only before a gap in the record", stressChained, "gap", "t2", []stObj{t0, t2}, string(cu.ReasonMissing), []string{"ESTABLISHED-UNHELD"}},
+		{"carried, written only before the record named it", stressChained, "before", "t2", []stObj{t0, t2}, string(cu.ReasonMissing), []string{"ESTABLISHED-UNHELD"}},
+		{"carried, never written, but the hop was followed", stressChained, "none", "t2", []stObj{t0, t2}, "", []string{"ESTABLISHED-UNHELD"}},
+		{"added by the pass's own A1, never written", stressChained, "", "t2", []stObj{t0, t2}, string(cu.ReasonMissing), []string{"ESTABLISHED-UNHELD"}},
+		{"named by the holder, never written", stressChained, "none", "t0", []stObj{t0, t2}, string(cu.ReasonMissing), []string{"ESTABLISHED-UNHELD"}},
+		{"carried, never written, in a run without chains", stressPlain, "none", "t2", []stObj{t0, t2}, string(cu.ReasonMissing), []string{"ESTABLISHED-UNHELD"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newAuditRun(c.mode)
+			b.put(auditH, "uh", func(v *stVersion) { v.spec, v.fins, v.rec = "t0", nil, nil })
+			if c.earlier != "" {
+				b.create(t0, "ut0")
+				first := b.pass()
+				if c.earlier == "before" {
+					b.a1(first)
+					b.a2(first, t0, "e1")
+					b.end(first)
+					first = b.pass()
+				}
+				b.a1(first, t0)
+				switch c.earlier {
+				case "after":
+					b.a2(first, t0, "e1")
+				case "gap":
+					b.a2(first, t0, "e1")
+					b.end(first, t0)
+					first = b.pass()
+					b.a1(first)
+					b.end(first)
+					first = b.pass()
+					b.a1(first, t0)
+				}
+				b.end(first)
+			}
+			b.put(auditH, "uh", func(v *stVersion) { v.spec = c.spec })
+			p := b.pass()
+			b.a1(p, c.rec...)
+			if c.unheld != "" {
+				b.refused(p, stCall{op: "get", obj: t2, notFound: true})
+				p.unheld[t2] = c.unheld
+			} else {
+				b.create(t2, "ut2")
+				b.a2(p, t2, "e2")
+				p.held = []stObj{t2}
+			}
+			b.put(auditH, "uh", func(v *stVersion) { v.fins = []string{ownerFinalizer} })
+			b.end(p, p.held...)
+			r := b.history().audit()
+			var got []string
+			for _, f := range r.findings {
+				if f.class == "ESTABLISHED-UNHELD" {
+					got = append(got, f.class)
+				}
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("found %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 // recreated is a history where processes procs each release u1, which the
 // first of them removes; u2 is created, f happens to it, and it goes. The
 // last release is in flight the whole time if inFlight, and had ended before
