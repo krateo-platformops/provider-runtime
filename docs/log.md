@@ -30,9 +30,9 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   alert-provider, identity-lifecycle and access-review. A search for
   `provider-runtime/pkg/ratelimit` returned 17 files, but only 2 import that
   package (both in alert-provider, under the default name `ratelimit`); the
-  other 15 import `pkg/ratelimiter`, which the search matched by prefix. I read
-  the import lines of all 17: there is no alias, and no `Sink` implementer. The
-  two real importers call `ratelimit.Report` and use `ratelimit.New` and
+  other 15 import `pkg/ratelimiter`, which the search matched by prefix.
+  The import lines of all 17 were read: there is no alias, and no `Sink`
+  implementer. The two real importers call `ratelimit.Report` and use `ratelimit.New` and
   `Governor`; `Observe(` appears there only as `ExternalClient.Observe`. Code
   search covers only default branches, so a branch or a repo outside the org
   isn't covered.
