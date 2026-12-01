@@ -79,6 +79,36 @@ Your CRD type satisfies `resource.Managed` by embedding
 including scheme registration, the OTel-model logger and a runnable CRD — is
 [examples/greeting-controller](../examples/greeting-controller/README.md).
 
+### What an `ExternalClient` error may contain
+
+**An error returned from `Connect`, `Observe`, `Create`, `Update` or `Delete`
+must not embed credentials, tokens, API keys, cookies, `Authorization` headers
+or a raw response body.** The runtime passes the error text on as it is, to
+every place below, and each of them is readable by more people than the
+Secret it came from:
+
+- **The Synced condition.** `Synced=False/ReconcileError` carries the text, in
+  its message, in the object's status
+  (`apis/common/v1/condition.go`, `ReconcileError`).
+- **A Kubernetes event.** A failed call also emits a Warning event with the
+  text as its message (`event.Warning` in plumbing's `kubeutil/event`).
+- **The log.** The runtime logs the error at Error level, and
+  controller-runtime logs it again as "Reconciler error" when the pass returns
+  it.
+- **The trace, with tracing on.** `tracing.RecordError`
+  (`pkg/tracing/errors.go`) records the error, cut at 4 KiB, as the
+  `exception.message` of the failed step's span and of the `reconcile` root,
+  and as their status description.
+
+Wrap the error with a message of your own and leave the secret-bearing part
+out: log a status code and a request ID rather than the body.
+
+Krateo's collector redacts JWT-shaped values and credential-header keys from
+span text, but it can't recognise an opaque token, an API key or a response
+body inside free error text. It is a second line of defence; the rule above is
+the first. A hook to redact the error text at the source is not provided
+(#69).
+
 ## Migrating to v1.8.0
 
 Use v1.8.2 or later. v1.8.1 fixed a false `ReadyNotSetAfterObserve` report
@@ -185,7 +215,7 @@ For Krateo, that's core-provider#310.
   events), `WithMetrics` (a `MetricsRecorder`, e.g. `*telemetry.Metrics`),
   `WithCriticalAnnotationUpdater`. See [configuration](./configuration.md)
   for every default.
-  - *Acting on every pass that fails* (unreleased, v1.24.0).
+  - *Acting on every pass that fails* (since v1.24.0).
     `WithReconcileErrorHook(fn)` calls `fn(ctx, mg, err)` once for each
     `Reconcile` that returns an error, the ones controller-runtime logs as
     "Reconciler error". `ctx` carries the reconcile ID, so a line you log from
@@ -215,7 +245,7 @@ For Krateo, that's core-provider#310.
   (`NewSlogLogger`); use `logging.NewOTelHandler(level, w, serviceName)` as
   the binary's slog handler to get OTel-model JSON on stderr plus OTLP export
   once a LoggerProvider is installed.
-  - *Log-to-trace correlation* (unreleased, v1.13.0). Bind a Logger to a
+  - *Log-to-trace correlation* (since v1.13.0). Bind a Logger to a
     context with `logging.WithContext(log, ctx)`, and every record it logs
     carries that context to the slog handler. It works when the Logger is
     slog-backed (`NewSlogLogger`), `ctx` holds a span, and the handler reads
@@ -223,9 +253,11 @@ For Krateo, that's core-provider#310.
     and `span_id`. `NewOTelHandler`'s otelslog bridge gives the context to
     the LoggerProvider your main installs with `global.SetLoggerProvider`,
     which sets the OTLP record's trace context. A logr-backed Logger can't
-    carry a context to its sink, so `WithContext` returns it unchanged.
+    carry a context to its sink, so `WithContext` returns it unchanged: its
+    records carry no `trace_id` or `span_id`, and no error is reported. To
+    correlate logs with traces, build the Logger with `NewSlogLogger`.
     `Reconcile` binds its per-reconcile Logger to the `ctx` it is given.
-    With tracing on (unreleased), it starts the reconcile span itself and binds
+    With tracing on (since v1.14.0), it starts the reconcile span itself and binds
     the Logger to it, and each provider method gets its child span's `ctx`.
     With tracing off, that `ctx` holds a span only if you wrap the
     `Reconciler` in a reconciler that starts it. Your `ExternalClient` methods get a `ctx`
@@ -242,11 +274,14 @@ For Krateo, that's core-provider#310.
     ```
 
     `WithContext` on a Logger that doesn't implement `logging.ContextLogger`
-    returns it unchanged, so this is safe with any Logger.
+    returns it unchanged, so this is safe with any Logger. With a logr-backed
+    Logger it also does nothing: the records carry no `trace_id` or `span_id`,
+    and nothing says so. Use the slog-backed Logger (`NewSlogLogger`) where you
+    want them.
 - **Metrics** — `telemetry.Setup(ctx, log, telemetry.Config{Enabled: true})`
   returns `(*Metrics, shutdown, error)`; pass the metrics handle to
   `reconciler.WithMetrics` and `controller.Options.QueueWaitRecorder`.
-- **Tracing** (unreleased; [the design](./design-tracing.md)). Read Krateo's
+- **Tracing** (since v1.14.0; [the design](./design-tracing.md)). Read Krateo's
   OTel convention in main and pass it to `Setup`, with your service name. Shut
   it down after the manager returns, with a bounded context, so the batcher
   flushes:
