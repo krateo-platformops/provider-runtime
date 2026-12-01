@@ -12,13 +12,20 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
-## 2026-12-01 — v1.28.0: the runtime writes the qualified finalizer name
+## 2026-12-02 — v1.28.0: the runtime writes the qualified finalizer name
 - **Step 2 of [#46](https://github.com/krateo-platformops/provider-runtime/issues/46)**
-  (the maintainer's decision of 2026-12-01; the reasoning is
+  (the maintainer's decisions of 2026-12-01 and 2026-12-02; the reasoning is
   [the design](./design-qualified-finalizer.md)). The default finalizer now
   **adds `managedresource.krateo.io/finalizer`**, and on a live pass **swaps**
   `finalizer.managedresource.krateo.io` for it. Removal still strips both
   names, and an object that carries either has the finalizer.
+- **Tagged before every consumer had pinned v1.27.0** (the maintainer,
+  2026-12-02). The library tag changes nothing on a cluster; the risk arrives
+  only when a consumer adopts v1.28.0. Krateo's installer pins a consumer's
+  v1.28.0-based release only after that consumer's v1.27.0-based release is
+  pinned, rolled and live, so a rollback lands on a release that removes the
+  new name. Outside the installer, do the same: run a v1.27.0-based release
+  before a v1.28.0-based one.
 - **What changes on an object: its `metadata.finalizers`.** One write per live
   object, on the first live pass after the upgrade: the old name is replaced
   in place, by the new one, in one `Update`, and the object's other

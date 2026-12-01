@@ -426,6 +426,11 @@ new symbols "since v1.27.0".
    shorter list, and its risk is the stragglers (section 4, (c)).
    **Decided 2026-12-01: gate v1.28.0 on the installer's pins showing every
    consumer on v1.27.0 or later; the shrink is optional and comes later.**
+   **Changed 2026-12-02:** v1.28.0 is tagged without waiting for every
+   consumer's pin. The installer enforces the rule per consumer instead: it
+   pins a consumer's v1.28.0-based release only after that consumer's
+   v1.27.0-based release is pinned, rolled and live. The library tag changes
+   nothing on a cluster; the risk arrives when a consumer adopts it.
 5. **Who does `incident-provider`.** It reads the constant (section 2) and
    needs the helper before v1.28.0. *Recommendation:* a note to its owner
    with the release plan; the change goes to its own session, not here.
