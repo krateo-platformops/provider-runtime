@@ -12,6 +12,19 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-01 — design note: a lowering-only signal for quiet downstreams (#50)
+- **Docs only, nothing built.** [design-downstream-lowering](./design-downstream-lowering.md)
+  designs a per-key cap, lowered by the latency of gated calls against a
+  windowed baseline and recovered by +1 per `RecoveryInterval`, combined with
+  every other limit by `min`, for an endpoint that slows down without a 429 or
+  `Retry-After`. It is written against the shipped capacity model (v1.20.0),
+  because the cost model the issue names was stopped on 2026-11-13.
+- **Decided to wait** (the maintainer, 2026-12-01). The design is merged as the
+  record and nothing is built. **Reopen when** a consumer enables saturation or
+  the capacity model and shows a downstream whose latency rises without
+  rate-limit signals. The note's other open questions stay open until then. No
+  behaviour, condition, event, requeue, log level or API changes.
+
 ## 2026-11-30 — credential-use parked: no adopter needs it
 - **Decision** (the maintainer, 2026-11-29). `pkg/credentialuse`, shipped in
   v1.22.0 with direct refs only, is **parked**. Reference chains won't be
