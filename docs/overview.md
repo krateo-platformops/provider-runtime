@@ -43,7 +43,9 @@ reconcile it: gets the managed resource, honors the pause annotation
 according to both the observation and the **management/deletion policy
 annotations** (`pkg/meta.ShouldCreate`, `ShouldUpdate`, `ShouldDelete`,
 `ShouldOnlyObserve`). It manages the
-finalizer (`finalizer.managedresource.krateo.io`), records Kubernetes events
+finalizer (`managedresource.krateo.io/finalizer`; objects created before
+v1.28.0 carried `finalizer.managedresource.krateo.io`, which the runtime
+swaps for it), records Kubernetes events
 (via the plumbing event recorder, with an optional throttled recorder), sets
 the `Ready`/`Synced` conditions from `apis/common/v1`, and requeues on the
 poll interval (default 1m, jitter/hook configurable).

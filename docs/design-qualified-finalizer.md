@@ -17,6 +17,14 @@ there). The first release, v1.27.0, lands with this note; v1.28.0 follows.
 Release numbers are proposals; the maintainer decides them. Line numbers are
 of `main` at 177ae2d, before v1.27.0's change.
 
+v1.28.0 as built: `resource.NewMigratingAPIFinalizer(c, add, legacy...)`, a
+`MultiNameAPIFinalizer` that also swaps. On a live object that carries a
+legacy name it replaces the first one with `add`, in place and in one Update,
+drops any other legacy name, and keeps every other finalizer in order. It
+never writes an object with a deletion timestamp. The default is
+`NewMigratingAPIFinalizer(c, QualifiedFinalizerName, FinalizerName)`, and
+`FinalizerNames()` lists `QualifiedFinalizerName` first.
+
 v1.27.0 as built: `resource.MultiNamedFinalizer` and
 `resource.NewMultiNameAPIFinalizer(c, add, accepted...)` (the default
 finalizer, adding `FinalizerName`, accepting `FinalizerNames()`);

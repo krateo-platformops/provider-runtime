@@ -226,7 +226,9 @@ func mgmtTableRow(t *testing.T, mp, dp string, st mgmtTableState) ([]string, str
 		ann[meta.AnnotationKeyDeletionPolicy] = dp
 	}
 	w := newWidget("w", ann)
-	w.SetFinalizers([]string{FinalizerName})
+	// The finalizer the default adds since v1.28.0: with the old name a live row
+	// would swap it, and the cell below would read "removed".
+	w.SetFinalizers([]string{QualifiedFinalizerName})
 	if st.deleting {
 		ts := metav1.NewTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 		w.SetDeletionTimestamp(&ts)
@@ -259,7 +261,7 @@ func mgmtTableRow(t *testing.T, mp, dp string, st mgmtTableState) ([]string, str
 	case gerr != nil:
 		t.Fatalf("get the stored widget: %v", gerr)
 	default:
-		cells = append(cells, fmt.Sprint(!meta.FinalizerExists(stored, FinalizerName)))
+		cells = append(cells, fmt.Sprint(!meta.FinalizerExists(stored, QualifiedFinalizerName)))
 		cells = append(cells, mgmtConditionCells(stored.GetCondition(prv1.TypeReady))...)
 		cells = append(cells, mgmtConditionCells(stored.GetCondition(prv1.TypeSynced))...)
 	}

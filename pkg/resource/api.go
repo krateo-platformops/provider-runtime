@@ -65,10 +65,15 @@ func (a *APIFinalizer) RemoveFinalizer(ctx context.Context, obj Object) error {
 // writes nothing for it, and RemoveFinalizer removes every accepted name in
 // one write. With a single accepted name it makes the same writes as an
 // APIFinalizer.
+//
+// One made by NewMigratingAPIFinalizer also swaps: AddFinalizer, on an object
+// that isn't being deleted and carries a legacy name, replaces the legacy name
+// with the one it adds, in one write.
 type MultiNameAPIFinalizer struct {
 	client client.Client
 	add    string
 	names  []string // add first, no duplicates
+	legacy []string // swapped for add on a live object; a subset of names
 }
 
 // NewMultiNameAPIFinalizer returns a MultiNameAPIFinalizer that adds add and
@@ -81,6 +86,23 @@ func NewMultiNameAPIFinalizer(c client.Client, add string, accepted ...string) *
 		}
 	}
 	return &MultiNameAPIFinalizer{client: c, add: add, names: names}
+}
+
+// NewMigratingAPIFinalizer returns a MultiNameAPIFinalizer that adds add,
+// accepts add and every legacy name, and swaps a legacy name for add on a
+// live object (since v1.28.0). The swap is in place, in one Update, so the
+// object's other finalizers keep their order, and an object that carries add
+// already only loses its legacy names. A v1.27.0 runtime, which recognises
+// add but still adds a legacy name, treats the swapped object as having the
+// finalizer and writes nothing.
+func NewMigratingAPIFinalizer(c client.Client, add string, legacy ...string) *MultiNameAPIFinalizer {
+	a := NewMultiNameAPIFinalizer(c, add, legacy...)
+	for _, n := range legacy {
+		if n != add && !slices.Contains(a.legacy, n) {
+			a.legacy = append(a.legacy, n)
+		}
+	}
+	return a
 }
 
 var _ MultiNamedFinalizer = (*MultiNameAPIFinalizer)(nil)
@@ -96,13 +118,63 @@ func (a *MultiNameAPIFinalizer) hasAny(obj Object) bool {
 }
 
 // AddFinalizer to the supplied Managed resource, unless it already carries
-// an accepted name.
+// an accepted name. A finalizer with legacy names swaps them for the name it
+// adds on an object that carries one, and never touches an object that is
+// being deleted: the API server refuses a finalizer added to one.
 func (a *MultiNameAPIFinalizer) AddFinalizer(ctx context.Context, obj Object) error {
+	if len(a.legacy) > 0 {
+		if obj.GetDeletionTimestamp() != nil {
+			return nil
+		}
+		if slices.ContainsFunc(a.legacy, func(n string) bool { return meta.FinalizerExists(obj, n) }) {
+			return errors.Wrap(a.update(ctx, a.swap(obj)), errUpdateObject)
+		}
+	}
 	if a.hasAny(obj) {
 		return nil
 	}
 	meta.AddFinalizer(obj, a.add)
 	return errors.Wrap(a.client.Update(ctx, obj), errUpdateObject)
+}
+
+// update writes obj, which is the object as the pass has it, and takes only
+// the new resourceVersion back from the server's answer. An Update overwrites
+// its argument with the stored object, which would drop what the pass set in
+// memory and hasn't written yet (the conditions Observe set, for one): a
+// swap on an object that has existed for a while happens in the middle of a
+// pass, and must leave the pass as it was but for one write. A first add on a
+// new object keeps reloading the object, as it always did.
+func (a *MultiNameAPIFinalizer) update(ctx context.Context, obj Object) error {
+	cp, ok := obj.DeepCopyObject().(client.Object)
+	if !ok {
+		return a.client.Update(ctx, obj)
+	}
+	if err := a.client.Update(ctx, cp); err != nil {
+		return err
+	}
+	obj.SetResourceVersion(cp.GetResourceVersion())
+	return nil
+}
+
+// swap puts the name AddFinalizer adds where the first legacy name was, and
+// drops the other legacy names; with the added name already there, it only
+// drops the legacy ones. Every other finalizer keeps its place.
+func (a *MultiNameAPIFinalizer) swap(obj Object) Object {
+	have := obj.GetFinalizers()
+	has := slices.Contains(have, a.add)
+	out := make([]string, 0, len(have))
+	for _, f := range have {
+		if !slices.Contains(a.legacy, f) {
+			out = append(out, f)
+			continue
+		}
+		if !has {
+			out = append(out, a.add)
+			has = true
+		}
+	}
+	obj.SetFinalizers(out)
+	return obj
 }
 
 // RemoveFinalizer from the supplied Managed resource: every accepted name, in
