@@ -9,10 +9,11 @@ timestamp: 2026-12-01T00:00:00Z
 
 # A lowering-only signal for downstreams that slow down quietly
 
-**Status:** design, nothing built. It answers
+**Status:** design of record, not built; parked until the reopen condition in
+§9. It answers
 [issue #50](https://github.com/krateo-platformops/provider-runtime/issues/50);
-the maintainer approved the design work on 2026-12-01. The implementation
-decision comes after this note (§9, question 1). Code references are
+the maintainer approved the design work on 2026-12-01 and decided the same day
+to wait (§9, question 1). Code references are
 provider-runtime at `177ae2d` (main), and use the signature
 `Sink.Observe(ctx, Signal)` that issue #63 introduces (v1.26.0), although main
 still has `Observe(Signal)` (`pkg/ratelimit/signal.go:116`).
@@ -446,9 +447,13 @@ to them; alert-provider has 500m, which the model supports, and incident-provide
 re-checked for this note, so it is not verified for today. A keyless provider
 would be covered by neither the model nor this signal.
 
-Questions, each with options and my recommendation:
+Questions, each with options and my recommendation. Question 1 is **decided
+2026-12-01: wait.** **Reopen condition:** a consumer enables saturation or the
+capacity model and shows a downstream whose latency rises without rate-limit
+signals. Questions 2 to 6 are open until reopened.
 
 1. **Implement now, or wait for a consumer to enable the capacity model?**
+   **Decided 2026-12-01: wait.**
    - *Now.* The mechanism is per key and does not depend on the model: it would
      help a keyed provider with saturation on, off, or with the model off, since
      the problem of §1 exists at the step's ceiling too. Cost: new code on the
@@ -462,28 +467,29 @@ Questions, each with options and my recommendation:
      same reason (`docs/log.md`, "no adopter needs it"). Keep this note, with the
      reopen condition: *a consumer enables saturation or the model and shows a
      downstream whose latency rises without signals.*
-2. **The measure: the Governor's timing, or `httpsignal`'s round trip?**
+2. **The measure: the Governor's timing, or `httpsignal`'s round trip?** *(Open
+   until reopened.)*
    Governor timing includes provider CPU and every call kind of a reconcile;
    `httpsignal` is exact per request but HTTP only and changes `Signal`, shared
    with unstructured-runtime. **Recommend: the Governor's timing first**, one
    baseline per key and call kind if mixed kinds turn out to matter in the
    measurement.
-3. **A keyless provider, with a slow downstream** (for example the Kubernetes API
+3. **A keyless provider, with a slow downstream** *(open until reopened)* (for example the Kubernetes API
    server, which the runtime does not gate)? Options: (a) per-key only, so a
    keyless provider is not covered; (b) a synthetic key per controller, which
    covers it and makes each controller its own scope; (c) a controller-wide cap on
    reconcile time, which can starve. **Recommend (a)**, and say so in the docs;
    (b) if a consumer needs it.
-4. **The floor.** 1, or a share of the ceiling (a quarter)? A floor of 1 is
+4. **The floor** *(open until reopened)*. 1, or a share of the ceiling (a quarter)? A floor of 1 is
    safest for the downstream and can cut a key's throughput by 32× when the
    slowness is not load-related; a quarter bounds that to 4×, and may not be
    enough for a downstream that is truly overloaded. **Recommend a quarter of
    the ceiling,** and an option for the maintainer.
-5. **With saturation on and the rate-limit input off** (`IgnoreSignals`, which
+5. **With saturation on and the rate-limit input off** *(open until reopened)* (`IgnoreSignals`, which
    `SetupRateLimitGovernor` sets in that case): does `D_k` run? Options: yes,
    it is its own option and needs only a keyer; or no, it follows the rate-limit
    input. **Recommend: its own option** (`DownstreamLowering`), off by default.
-6. **The defaults** (`tolerance` 1.5, two bad intervals, 10s interval, 10 minute
+6. **The defaults** *(open until reopened)* (`tolerance` 1.5, two bad intervals, 10s interval, 10 minute
    baseline, `minSamples` 20) are Gradient2's and the model's, not measured here.
    They are provisional until the measurement of §7.2, as the CPU step's 50% was
    (`configuration.md`).

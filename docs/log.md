@@ -19,9 +19,11 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   every other limit by `min`, for an endpoint that slows down without a 429 or
   `Retry-After`. It is written against the shipped capacity model (v1.20.0),
   because the cost model the issue names was stopped on 2026-11-13.
-- **Not decided.** Whether to build it now or wait for a consumer to enable
-  saturation is an open question for the maintainer. No behaviour, condition,
-  event, requeue, log level or API changes.
+- **Decided to wait** (the maintainer, 2026-12-01). The design is merged as the
+  record and nothing is built. **Reopen when** a consumer enables saturation or
+  the capacity model and shows a downstream whose latency rises without
+  rate-limit signals. The note's other open questions stay open until then. No
+  behaviour, condition, event, requeue, log level or API changes.
 
 ## 2026-11-30 — credential-use parked: no adopter needs it
 - **Decision** (the maintainer, 2026-11-29). `pkg/credentialuse`, shipped in
