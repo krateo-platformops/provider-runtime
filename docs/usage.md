@@ -215,7 +215,7 @@ For Krateo, that's core-provider#310.
   events), `WithMetrics` (a `MetricsRecorder`, e.g. `*telemetry.Metrics`),
   `WithCriticalAnnotationUpdater`. See [configuration](./configuration.md)
   for every default.
-  - *Acting on every pass that fails* (unreleased, v1.24.0).
+  - *Acting on every pass that fails* (since v1.24.0).
     `WithReconcileErrorHook(fn)` calls `fn(ctx, mg, err)` once for each
     `Reconcile` that returns an error, the ones controller-runtime logs as
     "Reconciler error". `ctx` carries the reconcile ID, so a line you log from
@@ -281,7 +281,7 @@ For Krateo, that's core-provider#310.
 - **Metrics** — `telemetry.Setup(ctx, log, telemetry.Config{Enabled: true})`
   returns `(*Metrics, shutdown, error)`; pass the metrics handle to
   `reconciler.WithMetrics` and `controller.Options.QueueWaitRecorder`.
-- **Tracing** (unreleased; [the design](./design-tracing.md)). Read Krateo's
+- **Tracing** (since v1.14.0; [the design](./design-tracing.md)). Read Krateo's
   OTel convention in main and pass it to `Setup`, with your service name. Shut
   it down after the manager returns, with a bounded context, so the batcher
   flushes:
