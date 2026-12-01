@@ -454,7 +454,7 @@ func established(t *testing.T, w *world, ns string, secret types.NamespacedName,
 			if err := w.kube.Get(context.Background(), types.NamespacedName{Namespace: ns, Name: name}, wd); err != nil {
 				return err
 			}
-			if !slices.Contains(wd.Finalizers, reconciler.FinalizerName) || wd.Annotations[cu.AnnotationRefs] == "" ||
+			if !slices.Contains(wd.Finalizers, reconciler.FinalizerNames()[0]) || wd.Annotations[cu.AnnotationRefs] == "" ||
 				wd.GetCondition(prv1.TypeSynced).Status != metav1.ConditionTrue {
 				return fmt.Errorf("Widget %s not established (finalizers %v, annotations %v, synced %+v): %w",
 					name, wd.Finalizers, wd.Annotations, wd.GetCondition(prv1.TypeSynced), cutest.ErrNotYet)

@@ -28,7 +28,8 @@ types, by package:
 - Rate-limit governor (since v1.9.0): `RateLimitKeyer` — `RateLimitKey(mg resource.Managed) (string, error)`, optional on the connecter and the client, needed only for per-endpoint API limits: only calls of one that implements it are gated per endpoint. `RateLimitKeysProvider` (since v1.10.0) — `RateLimitKeys(mg resource.Managed) ([]string, error)`, the same for an object whose calls reach several rate-limited scopes: a call needs a slot in every key, all or nothing; it wins on a type that implements both. With saturation enabled, every gated call needs a local slot, keyer or not. `WithRateLimitGovernor(g *ratelimit.Governor)` gates `Connect` and every `ExternalClient` call through `g` (a `nil` `g` is a no-op). A deferred pass writes `Synced=False/ReconcileDeferred`, leaves `Ready` unchanged, records a Normal `ReconcileDeferred` event, and returns `RequeueAfter` with a nil error. A deferral that would write the object back unchanged skips the status update and only requeues.
 - `MetricsRecorder` — the interface `WithMetrics` accepts (durations + failure counters for get/connect/observe/create/update/delete/finalizers/status, in-flight gauge; satisfied by `*telemetry.Metrics`).
 - `CriticalAnnotationUpdater` / `RetryingCriticalAnnotationUpdater` / `NewRetryingCriticalAnnotationUpdater` — retry-on-conflict updates of the runtime's own annotations. Since v1.14.0: `RetryingCriticalAnnotationUpdater` writes back only `krateo.io/external-name`, the `krateo.io/external-create-*` markers and `krateo.io/traceparent-continued`, onto a fresh read, so other writers' annotations are never reverted.
-- `ControllerName(kind string) string`, `FinalizerName = "finalizer.managedresource.krateo.io"`.
+- `ControllerName(kind string) string`, `FinalizerName = "finalizer.managedresource.krateo.io"` (**deprecated** since v1.27.0; the value won't change).
+- Since v1.27.0, the finalizer's move to a qualified name ([design](./design-qualified-finalizer.md); [log](./log.md)): `QualifiedFinalizerName = "managedresource.krateo.io/finalizer"`, and `FinalizerNames() []string`, every name the runtime accepts, the one it adds first. The default finalizer removes both names, treats either as present, and still adds `FinalizerName`; credential-use's owner finalizers are both. Match the runtime's finalizer against `FinalizerNames()`, not `FinalizerName`.
 
 ## `pkg/reconciler/reconcilertest`
 
@@ -47,7 +48,7 @@ types, by package:
 
 - Interfaces: `Object`, `Managed` (Object + Conditioned), `ManagedList`, `Conditioned`, `Finalizer`.
 - `ManagedKind` (a `schema.GroupVersionKind`), `MustCreateObject`.
-- `APIFinalizer`/`NewAPIFinalizer`, `NewNopFinalizer`, `FinalizerFns`.
+- `APIFinalizer`/`NewAPIFinalizer`, `NewNopFinalizer`, `FinalizerFns`. `NamedFinalizer` names the finalizer it adds (`FinalizerName()`). Since v1.27.0: `MultiNamedFinalizer`, a `NamedFinalizer` that also lists every name it accepts (`FinalizerNames() []string`, its own included), and `MultiNameAPIFinalizer`/`NewMultiNameAPIFinalizer(c, add, accepted...)`, which adds `add`, treats any accepted name as present, and removes every accepted name in one write. With one accepted name it writes what `APIFinalizer` writes. The reconciler's credential-use wiring takes `FinalizerNames()` as the owner finalizers when the finalizer implements it, `FinalizerName()` otherwise.
 - Error helpers: `Ignore`, `IgnoreAny`, `IgnoreNotFound`, `IsAPIError`, `IsAPIErrorWrapped`, `IsMissingReference`.
 - Credential readers: `GetSecret(ctx, kube, *SecretKeySelector)`, `GetConfigMapValue(ctx, kube, *ConfigMapKeySelector)`.
 - `Conditions` (in `conditions.go`): `UpsertCondition`, `UpsertConditionMessage`, `JoinConditions`, `RemoveCondition`.

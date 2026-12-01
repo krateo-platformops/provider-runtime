@@ -12,6 +12,53 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-01 — v1.27.0: the runtime recognises a qualified finalizer name
+- **Decision** (the maintainer, 2026-12-01, [#46](https://github.com/krateo-platformops/provider-runtime/issues/46)).
+  The managed-resource finalizer `finalizer.managedresource.krateo.io` has no
+  path, so the API server warns on every write of an object that carries it.
+  It moves to `managedresource.krateo.io/finalizer` in **two releases**; the
+  reasoning, with the rollback and rolling-upgrade cases, is
+  [the design](./design-qualified-finalizer.md). **This release is the first:
+  it changes no write on any object.**
+- **Take v1.27.0 before v1.28.0.** v1.28.0 will add the new name, and swap the
+  old one for it on live objects. A release that doesn't know the new name
+  can't remove it, so after a rollback past v1.27.0 a deletion of an object
+  that carries only the new name hangs in `Terminating`, with no event and no
+  error. Don't go from v1.25.0 or v1.26.0 straight to v1.28.0, and don't roll
+  v1.28.0 back past v1.27.0. If an object is stuck, clear it with
+  `kubectl patch <kind> <name> --type=merge -p '{"metadata":{"finalizers":null}}'`
+  (it drops every finalizer on the object: list them first, and keep another
+  controller's).
+- **What v1.27.0 does.** The default finalizer **removes** both names and
+  treats an object that carries either as having the finalizer, so it adds
+  nothing to an object that has the new one. It still **adds the old name**:
+  an object with the old name only, and a new object, get the same writes as
+  in v1.25.0 (a test compares them call for call and by `resourceVersion`).
+  Credential-use's owner finalizers, on the default finalizer, are both names,
+  so a holder that carries either is established, and a deleting one is a user
+  of its Secrets (its `Acquire` runs, and the release check keeps them).
+- **API, since v1.27.0.** `reconciler.QualifiedFinalizerName`,
+  `reconciler.FinalizerNames()` (every name the runtime accepts, the one it
+  adds first), `resource.MultiNamedFinalizer` and
+  `resource.NewMultiNameAPIFinalizer`. `reconciler.FinalizerName` keeps its
+  value and is **deprecated**. `resource.NewAPIFinalizer(c, name)` is still a
+  single-name finalizer; `resource.NamedFinalizer` is unchanged, and a
+  `MultiNamedFinalizer` is optional. A custom `WithFinalizer`, such as
+  alert-provider's `observability.krateo.io/hyperdx-cleanup`, is not touched:
+  its own name is its one owner finalizer.
+- **Move code that matches the runtime's finalizer to `FinalizerNames()`.**
+  A provider that tests or strips `reconciler.FinalizerName` itself on an
+  object the runtime doesn't reconcile, as incident-provider does for Closed
+  incidents, must match any of `FinalizerNames()` before it takes v1.28.0.
+  With v1.27.0 alone, nothing changes for it.
+- **Channels touched:** none in v1.27.0 (no event, condition, requeue, log line
+  or write differs). The finalizer list and the API server's warning change in
+  v1.28.0, and the `NamespaceFinalizersRemaining` text in a stuck namespace's
+  status then names the new finalizer: a runbook that greps it needs both.
+- v1.28.0 is gated on the installer's pins showing every consumer on v1.27.0
+  or later. Shrinking the accepted set to the new name only comes later, and
+  only after a live list shows no object carries the old name.
+
 ## 2026-12-01 — v1.26.0: `ratelimit.Sink.Observe` takes the reconcile's context
 - **A minor release with a breaking interface change.** Any type implementing
   `ratelimit.Sink` must add the ctx parameter: `Observe(ctx context.Context, s

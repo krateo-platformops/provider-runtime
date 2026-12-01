@@ -59,3 +59,17 @@ type NamedFinalizer interface {
 	// FinalizerName is the finalizer AddFinalizer adds.
 	FinalizerName() string
 }
+
+// A MultiNamedFinalizer is a NamedFinalizer that accepts several names for
+// the same finalizer, as during the migration of the runtime's own finalizer
+// to a qualified name (docs/design-qualified-finalizer.md). It adds
+// FinalizerName; it treats any of FinalizerNames as present, and removes all
+// of them. The reconciler's credential-use wiring takes FinalizerNames as the
+// owner finalizers of the kind, so a holder that carries any of them is
+// established.
+type MultiNamedFinalizer interface {
+	NamedFinalizer
+	// FinalizerNames is every name the finalizer accepts, FinalizerName
+	// included.
+	FinalizerNames() []string
+}
