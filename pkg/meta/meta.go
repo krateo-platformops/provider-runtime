@@ -367,6 +367,15 @@ func ManagementDecision(o metav1.Object) managementpolicy.Decision {
 // as "observe,create" is understood; for the four presets, an unset
 // annotation and a value that does not parse, its answers are the ones it
 // always gave, and for delete it still ignores the deletion policy.
+//
+// The exact equivalent is
+// ManagementDecision(o).Policy.Allows(managementpolicy.Verb(action)): the
+// management policy alone. ManagementDecision(o).May(v) is not equivalent for
+// delete: it also applies krateo.io/deletion-policy (orphan, or a value that is
+// neither delete nor orphan, keeps the resource), which makes it ShouldDelete's
+// answer. A caller that pairs IsActionAllowed(o, delete) with ShouldDelete, to
+// tell its own teardown apart from deleting the external resource, must
+// replace the first with Policy.Allows(managementpolicy.Delete), not May.
 func IsActionAllowed(o metav1.Object, action string) bool {
 	return ManagementDecision(o).Policy.Allows(managementpolicy.Verb(action))
 }
@@ -385,7 +394,9 @@ func ShouldDelete(o metav1.Object) bool {
 // else: the "observe" preset, the set "observe", or a value that does not
 // parse (D2: an invalid policy acts on nothing).
 //
-// Deprecated: read ManagementDecision(o).Policy.
+// Deprecated: use the three Policy checks negated: p := ManagementDecision(o).Policy;
+// !p.Allows(managementpolicy.Create) && !p.Allows(managementpolicy.Update) &&
+// !p.Allows(managementpolicy.Delete).
 func ShouldOnlyObserve(o metav1.Object) bool {
 	p := ManagementDecision(o).Policy
 	return !p.Allows(managementpolicy.Create) && !p.Allows(managementpolicy.Update) && !p.Allows(managementpolicy.Delete)
