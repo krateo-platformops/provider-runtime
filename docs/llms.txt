@@ -22,6 +22,7 @@ pkg/credentialuse/doc.go: the package's map: Ref, Acquire, Track, the write loop
 pkg/reconciler/credentialuse.go: CredentialRefsProvider, WithCredentialUse, CredentialUseSource, IgnoreCredentialUseRecord, the refused-chain Synced message and the credentialuse.acquire event's attributes
 pkg/telemetry/credentialuse.go: the credentialuse.* metric instruments, including refused_holders
 docs/design-local-slot-before-pop.md: design (implemented) for taking the local slot before the pop
+docs/design-downstream-lowering.md: design note (not decided, nothing built) for #50: a per-key concurrency cap that only lowers, from the latency of gated calls, for downstreams that slow down without rate-limit signals
 docs/design-saturation-cost-model.md: design (decided, not built) for sizing local capacity from what reconciles cost against the container's CPU and memory limits
 pkg/ratelimit/httpsignal/httpsignal.go: http.RoundTripper reporting GitHub and Azure DevOps rate-limit headers, and propagating the active span's traceparent
 pkg/tracing/decide.go: Decide, the krateo.io/traceparent parent-or-link rule, and Canonical
