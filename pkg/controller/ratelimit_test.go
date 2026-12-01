@@ -43,7 +43,7 @@ func TestSetupRateLimitGovernor(t *testing.T) {
 		if g.Ceiling() != 1 {
 			t.Errorf("ceiling = %d with MaxConcurrentReconciles unset, want 1", g.Ceiling())
 		}
-		g.Observe(ratelimit.Signal{Key: "h", Throttled: true, RetryAfter: time.Minute})
+		g.Observe(context.Background(), ratelimit.Signal{Key: "h", Throttled: true, RetryAfter: time.Minute})
 		if _, d := g.Acquire(context.Background(), "h"); d == nil {
 			t.Error("the rate-limit input is on but a throttled key let a call through")
 		}
@@ -70,7 +70,7 @@ func TestSetupRateLimitGovernor(t *testing.T) {
 		if g == nil {
 			t.Fatal("saturation enabled built no governor")
 		}
-		g.Observe(ratelimit.Signal{Key: "h", Throttled: true, RetryAfter: time.Minute})
+		g.Observe(context.Background(), ratelimit.Signal{Key: "h", Throttled: true, RetryAfter: time.Minute})
 		if _, d := g.Acquire(context.Background(), "h"); d != nil {
 			t.Errorf("a signal gated a call with only saturation enabled: %+v", d)
 		}
@@ -95,7 +95,7 @@ func TestSetupRateLimitGovernorMaxHold(t *testing.T) {
 				t.Fatal(err)
 			}
 			g := o.RateLimitGovernor
-			g.Observe(ratelimit.Signal{Key: "h", Throttled: true, RetryAfter: 24 * time.Hour})
+			g.Observe(context.Background(), ratelimit.Signal{Key: "h", Throttled: true, RetryAfter: 24 * time.Hour})
 			_, d := g.Acquire(context.Background(), "h")
 			if d == nil {
 				t.Fatal("a throttled key let a call through")

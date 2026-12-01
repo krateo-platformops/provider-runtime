@@ -629,7 +629,13 @@ func (g *Governor) acquire(keys []string) *Deferral {
 //   - Advisory: capacity halves, with a minimum of 1.
 //   - Either restarts the key's clean RecoveryInterval.
 //   - Anything else (a healthy quota report) changes nothing.
-func (g *Governor) Observe(s Signal) {
+//
+// ctx is for correlation only (log records and metrics carry its trace
+// identifiers). A signal is applied even when ctx is already cancelled or past
+// its deadline, and Observe never blocks on ctx.
+//
+// Since v1.26.0 Observe takes ctx; it is part of the Sink interface.
+func (g *Governor) Observe(ctx context.Context, s Signal) {
 	if s.Key == "" || g.ignoreSignals {
 		return
 	}
@@ -668,16 +674,16 @@ func (g *Governor) Observe(s Signal) {
 	g.mu.Unlock()
 
 	if logClamp {
-		g.log.Info("Server asked to hold a rate-limit key past the maximum hold: capping the hold",
+		logging.WithContext(g.log, ctx).Info("Server asked to hold a rate-limit key past the maximum hold: capping the hold",
 			"key", s.Key,
 			"requestedDeadline", formatDeadline(requested),
 			"maxHold", g.maxHold.String(),
 			"holdUntil", formatDeadline(limit))
 	}
 	if g.metrics != nil {
-		g.metrics.IncRateLimitSignal(context.Background(), s.Key, kind)
+		g.metrics.IncRateLimitSignal(ctx, s.Key, kind)
 		if clamped {
-			g.metrics.IncRateLimitHoldClamped(context.Background(), s.Key)
+			g.metrics.IncRateLimitHoldClamped(ctx, s.Key)
 		}
 	}
 }

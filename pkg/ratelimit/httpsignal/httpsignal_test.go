@@ -16,7 +16,7 @@ import (
 
 type sink struct{ got []ratelimit.Signal }
 
-func (s *sink) Observe(sig ratelimit.Signal) { s.got = append(s.got, sig) }
+func (s *sink) Observe(_ context.Context, sig ratelimit.Signal) { s.got = append(s.got, sig) }
 
 // serve answers every request with the recorded response, moved to now.
 func serve(t *testing.T, name string, now time.Time) *httptest.Server {

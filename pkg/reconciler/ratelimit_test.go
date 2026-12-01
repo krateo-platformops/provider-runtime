@@ -239,7 +239,7 @@ func deadlineIn(t *testing.T, msg string) time.Time {
 func TestDeferredPassWritesNoAssessmentAndIsDated(t *testing.T) {
 	g := newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: 2})
 	throttledAt := time.Now()
-	g.Observe(ratelimit.Signal{Key: "ghe.example.com", Throttled: true, RetryAfter: 30 * time.Second})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "ghe.example.com", Throttled: true, RetryAfter: 30 * time.Second})
 
 	srv := newAPIServer(map[string]string{"repo": "ghe.example.com"}, fixedReady, prv1.ReconcileSuccess())
 	calls := &clientCalls{}
@@ -301,7 +301,7 @@ func TestDeferredPassWritesNoAssessmentAndIsDated(t *testing.T) {
 // A deferral on the client's own key happens after Connect and before Observe.
 func TestClientKeyGatesObserve(t *testing.T) {
 	g := newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: 2})
-	g.Observe(ratelimit.Signal{Key: "dev.azure.com", Throttled: true, RetryAfter: time.Minute})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "dev.azure.com", Throttled: true, RetryAfter: time.Minute})
 
 	srv := newAPIServer(map[string]string{"pipe": "dev.azure.com"}, fixedReady)
 	calls := &clientCalls{}
@@ -375,7 +375,7 @@ func TestDeferralDoesNotConsumeBackoff(t *testing.T) {
 		switch passes.Add(1) {
 		case 1, 2:
 			// The server keeps saying "wait": both passes are deferred.
-			g.Observe(ratelimit.Signal{Key: "api.github.com", Throttled: true, RetryAfter: 100 * time.Millisecond})
+			g.Observe(context.Background(), ratelimit.Signal{Key: "api.github.com", Throttled: true, RetryAfter: 100 * time.Millisecond})
 		case 3:
 			// The third pass starts only after controller-runtime has handled
 			// the second's result, so NumRequeues is settled here.
@@ -419,7 +419,7 @@ func TestDeferralDoesNotConsumeBackoff(t *testing.T) {
 func TestNoWorkerIsParkedOnAThrottledKey(t *testing.T) {
 	const n = 3
 	g := newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: n})
-	g.Observe(ratelimit.Signal{Key: "throttled.example.com", Throttled: true, RetryAfter: time.Hour})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "throttled.example.com", Throttled: true, RetryAfter: time.Hour})
 
 	keys := map[string]string{}
 	var queue []reconcile.Request
@@ -482,7 +482,7 @@ func TestNoWorkerIsParkedOnAThrottledKey(t *testing.T) {
 // defer another object's call on a different key.
 func TestThrottledKeyDoesNotDeferAnotherKey(t *testing.T) {
 	g := newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: 2})
-	g.Observe(ratelimit.Signal{Key: "ghe.example.com", Throttled: true, RetryAfter: time.Hour})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "ghe.example.com", Throttled: true, RetryAfter: time.Hour})
 
 	srv := newAPIServer(map[string]string{"a": "ghe.example.com", "b": "dev.azure.com"})
 	calls := &clientCalls{}
@@ -684,7 +684,7 @@ func TestIdenticalDeferralSkipsTheStatusWrite(t *testing.T) {
 
 	// Throttled: a deadline the object doesn't show yet writes; the same
 	// deadline again doesn't; a later deadline does.
-	g.Observe(ratelimit.Signal{Key: "api.github.com", Throttled: true, RetryAfter: 30 * time.Second})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "api.github.com", Throttled: true, RetryAfter: 30 * time.Second})
 	for range 2 {
 		if _, err := r.Reconcile(context.Background(), request("repo")); err != nil {
 			t.Fatal(err)
@@ -693,7 +693,7 @@ func TestIdenticalDeferralSkipsTheStatusWrite(t *testing.T) {
 	if n := srv.statusUpdateCount(); n != 2 {
 		t.Fatalf("a throttled deferral with a new deadline, then the same again: %d status updates in all, want 2", n)
 	}
-	g.Observe(ratelimit.Signal{Key: "api.github.com", Throttled: true, RetryAfter: 10 * time.Minute})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "api.github.com", Throttled: true, RetryAfter: 10 * time.Minute})
 	if _, err := r.Reconcile(context.Background(), request("repo")); err != nil {
 		t.Fatal(err)
 	}
@@ -742,7 +742,7 @@ func TestEitherEndpointOfAMultiKeyObjectDefersIt(t *testing.T) {
 	for _, throttled := range []string{"source.example.com", "github.com"} {
 		t.Run(throttled, func(t *testing.T) {
 			g := newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: 2})
-			g.Observe(ratelimit.Signal{Key: throttled, Throttled: true, RetryAfter: time.Minute})
+			g.Observe(context.Background(), ratelimit.Signal{Key: throttled, Throttled: true, RetryAfter: time.Minute})
 
 			srv := newAPIServer(nil, fixedReady)
 			calls := &clientCalls{}
@@ -793,7 +793,7 @@ func TestMultiKeyObjectReleasesEveryKey(t *testing.T) {
 // no keyer of its own, the same as for RateLimitKeyer.
 func TestConnecterKeysGateConnectAndTheClient(t *testing.T) {
 	g := newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: 2})
-	g.Observe(ratelimit.Signal{Key: "github.com", Throttled: true, RetryAfter: time.Minute})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "github.com", Throttled: true, RetryAfter: time.Minute})
 
 	srv := newAPIServer(nil)
 	connects := 0
@@ -818,7 +818,7 @@ func TestConnecterKeysGateConnectAndTheClient(t *testing.T) {
 // without removing the single key older callers use.
 func TestRateLimitKeysWinsOverRateLimitKey(t *testing.T) {
 	g := newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: 2})
-	g.Observe(ratelimit.Signal{Key: "github.com", Throttled: true, RetryAfter: time.Minute})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "github.com", Throttled: true, RetryAfter: time.Minute})
 
 	calls := &clientCalls{}
 	srv := newAPIServer(nil)
@@ -880,7 +880,7 @@ func testNoRateLimitKeysAreUngated(t *testing.T, g *ratelimit.Governor, keys []s
 // RateLimitKey: the call proceeds without per-endpoint gating.
 func TestRateLimitKeysErrorProceedsUngated(t *testing.T) {
 	g := newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: 2})
-	g.Observe(ratelimit.Signal{Key: "github.com", Throttled: true, RetryAfter: time.Minute})
+	g.Observe(context.Background(), ratelimit.Signal{Key: "github.com", Throttled: true, RetryAfter: time.Minute})
 
 	srv := newAPIServer(nil)
 	calls := &clientCalls{}

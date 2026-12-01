@@ -12,6 +12,33 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-01 — v1.26.0: `ratelimit.Sink.Observe` takes the reconcile's context
+- **A minor release with a breaking interface change.** Any type implementing
+  `ratelimit.Sink` must add the ctx parameter: `Observe(ctx context.Context, s
+  Signal)`. Callers of `ratelimit.Report` and users of `httpsignal` are
+  unaffected. The ctx is for correlation only (logs, traces): a signal is still
+  applied when it is cancelled or past its deadline, and the Governor neither
+  checks `ctx.Err()` nor waits on it. Its clamp log (Info) is bound to ctx, so a
+  slog-backed Logger stamps `trace_id`; the signal and clamp counters are
+  recorded with ctx instead of `context.Background()`.
+- **Why.** Logs written inside a sink couldn't carry trace ids. Found by
+  alert-provider's consumer check.
+- **Consumers checked.** A GitHub code search of krateo-platformops for
+  `ratelimit.Signal` and for `ratelimit.WithSink`, re-run 2026-12-01, found 0
+  uses outside provider-runtime. The control search for
+  `provider-runtime/pkg/reconciler` found the consumers: incident-provider,
+  alert-provider, identity-lifecycle and access-review. A search for
+  `provider-runtime/pkg/ratelimit` returned 17 files, but only 2 import that
+  package (both in alert-provider, under the default name `ratelimit`); the
+  other 15 import `pkg/ratelimiter`, which the search matched by prefix. I read
+  the import lines of all 17: there is no alias, and no `Sink` implementer. The
+  two real importers call `ratelimit.Report` and use `ratelimit.New` and
+  `Governor`; `Observe(` appears there only as `ExternalClient.Observe`. Code
+  search covers only default branches, so a branch or a repo outside the org
+  isn't covered.
+- **Decision.** The maintainer chose the interface change over an optional
+  interface on 2026-12-01, so that there is only one way to implement a sink.
+
 ## 2026-11-30 — credential-use parked: no adopter needs it
 - **Decision** (the maintainer, 2026-11-29). `pkg/credentialuse`, shipped in
   v1.22.0 with direct refs only, is **parked**. Reference chains won't be
