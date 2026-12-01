@@ -1126,19 +1126,43 @@ func TestTracingOffBeginTraceAllocatesNothing(t *testing.T) {
 
 // With tracing off, the shared offPass serves every pass at once; N workers on
 // distinct objects under -race catch a future write to it before a tp check
-// (design-tracing §10, test 25, off mode).
+// (design-tracing §10, test 25, off mode). Every tracePass method runs on it:
+// a normal pass (writeMarkerIf, step, endStep, end), a paused object (event), a
+// conflicting observe (conflict), a governor deferral (deferred), and markError,
+// which only a create-handshake pass reaches, so the test calls it directly.
 func TestTracingConcurrencyOff(t *testing.T) {
 	tracing.SetTracerProvider(nil)
 	const n = 16
 	tps := []string{tpA, tpB, tpC}
-	var objs []client.Object
+	var objs, pausedObjs, conflictObjs, deferObjs []client.Object
 	for i := range n {
-		objs = append(objs, newWidget(name(i), ann(meta.AnnotationKeyTraceparent, tps[i%3])))
+		a := ann(meta.AnnotationKeyTraceparent, tps[i%3])
+		if i%4 == 0 {
+			a = ann(meta.AnnotationKeyTraceparent, tps[i%3], meta.AnnotationKeyReconciliationPaused, "true")
+		}
+		objs = append(objs, newWidget(name(i), a))
+		pausedObjs = append(pausedObjs, newWidget(name(i), ann(meta.AnnotationKeyTraceparent, tps[i%3], meta.AnnotationKeyReconciliationPaused, "true")))
+		conflictObjs = append(conflictObjs, newWidget(name(i), ann(meta.AnnotationKeyTraceparent, tps[i%3])))
+		deferObjs = append(deferObjs, newWidget(name(i), ann(meta.AnnotationKeyTraceparent, tps[i%3])))
 	}
 	s := newTraceServer(t, objs...)
 	p := &widgetProvider{ops: s.ops, updateErr: nil}
 	p.observeHook = func(context.Context, *Widget) {}
 	r := newTraceReconciler(s, p)
+
+	// Paused: pass.event(EventReconcilePaused).
+	sp := newTraceServer(t, pausedObjs...)
+	rp := newTraceReconciler(sp, &widgetProvider{ops: sp.ops})
+	// Conflicting write: pass.conflict(StepObserve), then a requeue.
+	sc := newTraceServer(t, conflictObjs...)
+	rc := newTraceReconciler(sc, &widgetProvider{ops: sc.ops, observeErr: conflictErr()})
+	// Deferral: Observe hears a throttle, so the Update's gate defers (pass.deferred).
+	sd := newTraceServer(t, deferObjs...)
+	pd := &widgetProvider{ops: sd.ops, key: "api.example.com"}
+	pd.observeHook = func(ctx context.Context, _ *Widget) {
+		ratelimit.Report(ctx, ratelimit.Signal{Key: "api.example.com", Throttled: true, RetryAfter: time.Minute})
+	}
+	rd := newTraceReconciler(sd, pd, WithRateLimitGovernor(newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: n})))
 
 	var wg sync.WaitGroup
 	for i := range n {
@@ -1148,10 +1172,21 @@ func TestTracingConcurrencyOff(t *testing.T) {
 					s.annotate(name(i), ann(meta.AnnotationKeyTraceparent, tps[(i+1)%3]))
 				}
 				_, _ = r.Reconcile(context.Background(), reqFor(name(i)))
+				_, _ = rp.Reconcile(context.Background(), reqFor(name(i)))
+				_, _ = rc.Reconcile(context.Background(), reqFor(name(i)))
+				_, _ = rd.Reconcile(context.Background(), reqFor(name(i)))
+				// Not reachable without a create handshake; call it as the reconciler does.
+				offPass.markError(errors.New(errCreateIncomplete))
 			}
 		})
 	}
 	wg.Wait()
+	if sp.ops.count("act-update") != 0 || sp.ops.count("patch") != 0 {
+		t.Errorf("paused objects were acted on: %v", sp.ops.list())
+	}
+	if sd.ops.count("act-update") != 0 {
+		t.Errorf("a deferred pass acted: %v", sd.ops.list())
+	}
 	if s.ops.count("patch") != 0 {
 		t.Error("tracing off wrote a marker")
 	}

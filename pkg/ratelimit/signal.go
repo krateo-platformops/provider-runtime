@@ -112,8 +112,14 @@ func Classify(s Signal, now time.Time) SignalKind {
 
 // Sink receives signals. The reconciler installs the Governor as the sink of
 // the context it passes to Connect and to every ExternalClient call.
+//
+// Since v1.26.0 Observe takes the context Report was called with. The context
+// is for correlation only: log records and traces written inside a sink carry
+// the reconcile's identifiers. A sink must apply the signal even when ctx is
+// already cancelled or past its deadline, because providers report on error
+// paths, often after a timeout. It must not check ctx.Err() or block on ctx.
 type Sink interface {
-	Observe(Signal)
+	Observe(ctx context.Context, s Signal)
 }
 
 type sinkKey struct{}
@@ -138,6 +144,6 @@ func Report(ctx context.Context, s Signal) {
 		return
 	}
 	if sink, ok := ctx.Value(sinkKey{}).(Sink); ok && sink != nil {
-		sink.Observe(s)
+		sink.Observe(ctx, s)
 	}
 }
