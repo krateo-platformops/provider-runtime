@@ -94,7 +94,7 @@ func TestNamespaceTeardown(t *testing.T) {
 		createWidget(t, w, ns, "w2", WidgetSpec{Secret: "creds"})
 		cutest.Eventually(t, time.Minute, func() error {
 			for _, name := range []string{"w1", "w2"} {
-				if wd := getWidget(t, w, ns, name); !slices.Contains(wd.Finalizers, reconciler.FinalizerName) {
+				if wd := getWidget(t, w, ns, name); !slices.Contains(wd.Finalizers, reconciler.FinalizerNames()[0]) {
 					return fmt.Errorf("Widget %s has no finalizer yet: %w", name, cutest.ErrNotYet)
 				}
 			}
@@ -277,7 +277,7 @@ func TestForegroundDeletionOfAnOwnerCompletes(t *testing.T) {
 	gone(t, time.Minute, "the Secret", secretGet(ns, "conn"))
 	// The first version without the owner finalizer has no record either:
 	// both went in one write (§8 step 7).
-	first := versions.firstWithout(reconciler.FinalizerName)
+	first := versions.firstWithout(reconciler.FinalizerNames()[0])
 	if first == nil {
 		t.Fatalf("no Widget version without the owner finalizer: %v", getWidget(t, w, ns, "w").Finalizers)
 	}

@@ -61,6 +61,47 @@ func TestUsers(t *testing.T) {
 	}
 }
 
+// Test 11 of docs/design-qualified-finalizer.md §5: with the runtime's two
+// finalizer names as the owners, either one, in either position of the
+// holder's list and of the owners list, establishes a holder and makes a
+// deleting one a user (§6.1). A check that read only the first owner, or the
+// first finalizer, would leave a holder with the new name out of the release
+// check, and the Secret could go while its deletion still needs Connect.
+func TestUsersWithBothRuntimeNames(t *testing.T) {
+	const (
+		oldName = owner
+		newName = "managedresource.krateo.io/finalizer"
+	)
+	names := `[{"group":"","kind":"Secret","namespace":"ns","name":"x"}]`
+	for _, owners := range [][]string{{oldName, newName}, {newName, oldName}} {
+		cases := map[string][]string{
+			"old":                  {oldName},
+			"new":                  {newName},
+			"both":                 {oldName, newName},
+			"new, then another":    {newName, "other.example.com/f"},
+			"another, then new":    {"other.example.com/f", newName},
+			"another, then old":    {"other.example.com/f", oldName},
+			"the three, new last":  {oldName, "other.example.com/f", newName},
+			"the three, new first": {newName, "other.example.com/f", oldName},
+		}
+		for name, fs := range cases {
+			t.Run(name, func(t *testing.T) {
+				h := holder(names, true, fs...)
+				if !IsEstablished(h, owners) {
+					t.Error("not established")
+				}
+				if !IsUser(h, secretX, owners) || !IsDeletingUser(h, secretX, owners) {
+					t.Error("a deleting holder with a runtime name is not a deleting user")
+				}
+			})
+		}
+		other := holder(names, true, "other.example.com/f")
+		if IsEstablished(other, owners) || IsUser(other, secretX, owners) {
+			t.Errorf("a holder with only another controller's finalizer is established or a user, owners %v", owners)
+		}
+	}
+}
+
 func TestDecide(t *testing.T) {
 	cases := map[string]struct {
 		in   ReleaseInput

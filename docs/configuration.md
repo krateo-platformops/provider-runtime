@@ -87,7 +87,7 @@ no effect.
 | Creation grace period (wait for a create that **succeeded** to become observable) | `30s` | `WithCreationGracePeriod` |
 | Create recovery grace period (how long an **unresolved** create keeps refusing before it is retried) | `2m` | `WithCreateRecoveryGracePeriod` |
 | Create recovery re-observe interval (inside that window) | `15s` | `WithCreateRecoveryReobserveInterval` |
-| Finalizer | `finalizer.managedresource.krateo.io` (`APIFinalizer`) | `WithFinalizer` |
+| Finalizer | adds `finalizer.managedresource.krateo.io`; since v1.27.0 also recognises, and removes, `managedresource.krateo.io/finalizer` (`MultiNameAPIFinalizer`; [the migration](./design-qualified-finalizer.md)) | `WithFinalizer` |
 | Logger / events / metrics | nop logger, nop recorder, no metrics | `WithLogger`, `WithRecorder`, `WithThrottledRecorder`, `WithMetrics` |
 | Critical-annotation updater | retrying updater | `WithCriticalAnnotationUpdater` |
 | External connecter | nop (must be set) | `WithExternalConnecter`, `WithExternalConnectDisconnecter` |

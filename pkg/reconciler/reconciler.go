@@ -29,7 +29,21 @@ import (
 const (
 	// FinalizerName is the string that is used as finalizer on managed resource
 	// objects.
+	//
+	// Deprecated: the name has no path, so the API server warns on every write
+	// of an object that carries it. The runtime is moving to
+	// QualifiedFinalizerName; since v1.27.0 it accepts both, and it still adds
+	// this one. Code that matches the runtime's finalizer should use
+	// FinalizerNames, which names every one the runtime accepts. The value
+	// won't change. Explicit uses, such as
+	// resource.NewAPIFinalizer(c, FinalizerName), keep adding this name.
 	FinalizerName = "finalizer.managedresource.krateo.io"
+
+	// QualifiedFinalizerName is the domain-qualified name, with a path, that
+	// the runtime's finalizer is moving to (docs/design-qualified-finalizer.md).
+	// Since v1.27.0 the runtime recognises it, and removes it with
+	// FinalizerName; it doesn't add it yet.
+	QualifiedFinalizerName = "managedresource.krateo.io/finalizer"
 
 	reconcileGracePeriod = 30 * time.Second
 	reconcileTimeout     = 1 * time.Minute
@@ -532,10 +546,21 @@ type mrManaged struct {
 	resource.Finalizer
 }
 
+// FinalizerNames are the finalizer names the runtime accepts on a managed
+// resource, since v1.27.0: it removes every one of them, and an object that
+// carries any of them has the finalizer. The first is the one it adds. Code
+// that acts on the runtime's finalizer, such as stripping it from an object
+// the runtime doesn't reconcile, should match against this list and not
+// against FinalizerName. The list grows to the qualified name's side when the
+// runtime starts adding it, and a later release may drop the old name.
+func FinalizerNames() []string {
+	return []string{FinalizerName, QualifiedFinalizerName}
+}
+
 func defaultMRManaged(m manager.Manager) mrManaged {
 	return mrManaged{
 		CriticalAnnotationUpdater: NewRetryingCriticalAnnotationUpdater(m.GetClient()),
-		Finalizer:                 resource.NewAPIFinalizer(m.GetClient(), FinalizerName),
+		Finalizer:                 resource.NewMultiNameAPIFinalizer(m.GetClient(), FinalizerName, FinalizerNames()...),
 	}
 }
 

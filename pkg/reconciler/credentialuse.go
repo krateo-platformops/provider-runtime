@@ -142,7 +142,8 @@ type credentialUse struct {
 	tracker  *credentialuse.Tracker
 	setupErr error
 	// owners are the owner finalizers: the NamedFinalizer's name, the one
-	// RemoveFinalizer removes (§7.5).
+	// RemoveFinalizer removes (§7.5), or, for a MultiNamedFinalizer, every
+	// name it accepts (provider-runtime#46).
 	owners []string
 	src    *credentialUseSource
 	wiring *sharedWiring
@@ -220,7 +221,7 @@ func (r *Reconciler) setupCredentialUse(m manager.Manager, gvk schema.GroupVersi
 			"so objects that carry it can't be told from new ones (§7.5): give it a FinalizerName", r.kind))
 		return
 	}
-	c.owners = []string{nf.FinalizerName()}
+	c.owners = ownerFinalizers(nf)
 	metrics := credentialuse.MetricsRecorder(credentialuse.NopMetrics{})
 	if mr, ok := r.metrics.(credentialuse.MetricsRecorder); ok {
 		metrics = mr
@@ -919,6 +920,21 @@ func (r *Reconciler) acquireCredentials(ctx, externalCtx context.Context, log lo
 	externalCtx = credentialuse.WithResolved(externalCtx, a)
 	externalCtx = withCredentialUseHolder(externalCtx, r.cu.tracker, managed)
 	return managed, externalCtx, reconcile.Result{}, false, nil
+}
+
+// ownerFinalizers are the owner finalizers of a NamedFinalizer: its name, and,
+// for a MultiNamedFinalizer, every name it accepts. The name it adds is always
+// in the list, so an object it just wrote is established.
+func ownerFinalizers(nf resource.NamedFinalizer) []string {
+	owners := []string{nf.FinalizerName()}
+	if mf, ok := nf.(resource.MultiNamedFinalizer); ok {
+		for _, n := range mf.FinalizerNames() {
+			if n != "" && !slices.Contains(owners, n) {
+				owners = append(owners, n)
+			}
+		}
+	}
+	return owners
 }
 
 // removeFinalizer removes the owner finalizer with the credential-use record

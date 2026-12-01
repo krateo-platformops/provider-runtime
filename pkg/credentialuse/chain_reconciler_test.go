@@ -97,7 +97,7 @@ func TestCredentialUseResolvedOnConnectsContext(t *testing.T) {
 				o.SetNamespace("demo")
 				o.SetName("w")
 				o.SetUID("uid-w")
-				o.SetFinalizers([]string{reconciler.FinalizerName})
+				o.SetFinalizers([]string{reconciler.FinalizerNames()[0]})
 				return nil
 			})
 			connected, got := false, ""

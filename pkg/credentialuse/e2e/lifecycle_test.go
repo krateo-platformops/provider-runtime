@@ -163,5 +163,5 @@ func TestTheSyncedMessageNamesTheUnheldRefs(t *testing.T) {
 	if wd := getWidget(t, w, ns, "w"); !strings.Contains(wd.Annotations[cu.AnnotationUnheld], other+"/Secret/creds") {
 		t.Errorf("unheld = %q, want the ref listed", wd.Annotations[cu.AnnotationUnheld])
 	}
-	_ = reconciler.FinalizerName
+	_ = reconciler.FinalizerNames
 }

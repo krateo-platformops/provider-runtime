@@ -35,3 +35,4 @@ It is consumed as a plain Go module — no image, no chart, no CRDs shipped.
 - [plan: credential-use implementation](./plan-credential-use-implementation.md) — the eleven stacked PRs that built it, the tests each lands, and the ambiguities resolved on the way
 - [usage: credential use](./usage.md#credential-use) — adopting it, the grants, uninstalling, the limits and the telemetry
 - [design: status write conflicts](./design-status-write-conflict.md) — options for a handler that writes the managed object mid-reconcile, making the runtime's status write conflict (#80; options only, not decided)
+- [design: qualified finalizer](./design-qualified-finalizer.md) — renaming the managed-resource finalizer to a domain-qualified name, and the one-step against two-release migration under rollback, a rolling upgrade and credential-use (#46; decided 2026-12-01: two releases; v1.27.0 recognises both names, v1.28.0 writes the new one)
