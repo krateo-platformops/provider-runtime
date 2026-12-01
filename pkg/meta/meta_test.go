@@ -1024,3 +1024,21 @@ func TestDeprecatedPolicyHelpersEquivalents(t *testing.T) {
 		}
 	}
 }
+
+// TestIsActionAllowedDeleteIgnoresDeletionPolicy pins the difference the
+// IsActionAllowed deprecation note warns about: with the management policy
+// unset and krateo.io/deletion-policy: orphan, the management policy allows
+// delete but the external resource is kept. A caller pairing
+// IsActionAllowed(o, delete) with ShouldDelete must not switch the first to
+// May(Delete), or both would answer false.
+func TestIsActionAllowedDeleteIgnoresDeletionPolicy(t *testing.T) {
+	o := &metav1.ObjectMeta{Annotations: map[string]string{
+		AnnotationKeyDeletionPolicy: DeletionPolicyOrphan,
+	}}
+	if !IsActionAllowed(o, "delete") {
+		t.Error("IsActionAllowed(delete) = false, want true: the management policy alone allows it")
+	}
+	if ShouldDelete(o) {
+		t.Error("ShouldDelete = true, want false: orphan keeps the external resource")
+	}
+}
