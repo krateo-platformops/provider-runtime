@@ -12,14 +12,16 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	prv1 "github.com/krateo-platformops/provider-runtime/apis/common/v1"
 	"github.com/krateo-platformops/provider-runtime/pkg/credentialuse"
 	pmeta "github.com/krateo-platformops/provider-runtime/pkg/meta"
 	"github.com/krateo-platformops/provider-runtime/pkg/resource"
 	"github.com/krateo-platformops/provider-runtime/pkg/resource/fake"
 )
 
-// The tests of docs/design-qualified-finalizer.md §5 that apply to v1.27.0:
-// the runtime recognises QualifiedFinalizerName, and still adds FinalizerName.
+// The tests of docs/design-qualified-finalizer.md §5. Since v1.27.0 the
+// runtime recognises QualifiedFinalizerName; since v1.28.0 it adds it, and
+// swaps FinalizerName for it on a live object.
 
 // Test 1: the qualified name is one the API server accepts and doesn't warn
 // on, and the old one is the one it warns on (customresource/validator.go in
@@ -41,17 +43,18 @@ func TestQualifiedFinalizerNameIsQualified(t *testing.T) {
 
 // Test 10: FinalizerName keeps its value, whatever else changes, because
 // consumers match it and pass it to NewAPIFinalizer; FinalizerNames lists it,
-// first (the name the runtime adds), and the qualified name.
+// the name the runtime adds first (the qualified one since v1.28.0), then
+// the legacy one.
 func TestFinalizerNamesKeepsTheLegacyValue(t *testing.T) {
 	if FinalizerName != "finalizer.managedresource.krateo.io" {
 		t.Errorf("FinalizerName = %q: its value must not change", FinalizerName)
 	}
-	if got := FinalizerNames(); !slices.Equal(got, []string{FinalizerName, QualifiedFinalizerName}) {
+	if got := FinalizerNames(); !slices.Equal(got, []string{QualifiedFinalizerName, FinalizerName}) {
 		t.Errorf("FinalizerNames = %v, want the name added first, then the other", got)
 	}
 	// A copy each time.
 	FinalizerNames()[0] = "changed"
-	if FinalizerNames()[0] != FinalizerName {
+	if FinalizerNames()[0] != QualifiedFinalizerName {
 		t.Error("FinalizerNames returned a shared slice")
 	}
 }
@@ -66,8 +69,8 @@ func TestDefaultFinalizerIsMultiNamed(t *testing.T) {
 	if !ok {
 		t.Fatalf("the default finalizer is %T, not a MultiNamedFinalizer", r.managed.Finalizer)
 	}
-	if mf.FinalizerName() != FinalizerName {
-		t.Errorf("the default adds %q, want %q (v1.27.0 writes no new name)", mf.FinalizerName(), FinalizerName)
+	if mf.FinalizerName() != QualifiedFinalizerName {
+		t.Errorf("the default adds %q, want %q (v1.28.0)", mf.FinalizerName(), QualifiedFinalizerName)
 	}
 	if got := mf.FinalizerNames(); !slices.Equal(got, FinalizerNames()) {
 		t.Errorf("the default accepts %v, want %v", got, FinalizerNames())
@@ -98,7 +101,8 @@ func TestOwnerFinalizers(t *testing.T) {
 	}{
 		"single name":              {namedFns{name: "a.example.com/f"}, []string{"a.example.com/f"}},
 		"APIFinalizer":             {resource.NewAPIFinalizer(nil, FinalizerName), []string{FinalizerName}},
-		"multi":                    {resource.NewMultiNameAPIFinalizer(nil, FinalizerName, FinalizerNames()...), FinalizerNames()},
+		"the default":              {newDefaultFinalizer(nil), FinalizerNames()},
+		"multi, legacy name added": {resource.NewMultiNameAPIFinalizer(nil, FinalizerName, FinalizerNames()...), []string{FinalizerName, QualifiedFinalizerName}},
 		"multi without its own":    {multiFns{namedFns{name: "a"}, []string{"b", "c"}}, []string{"a", "b", "c"}},
 		"multi with an empty name": {multiFns{namedFns{name: "a"}, []string{"", "a", "b"}}, []string{"a", "b"}},
 	}
@@ -148,45 +152,113 @@ func finalizerWidget(deleting, orphan bool, finalizers ...string) *Widget {
 	return w
 }
 
-// v1.27.0 changes no write. For an object with the old name only, and for
-// one with none, the default Reconciler makes the same calls and leaves the
-// same object (finalizers and resourceVersion) as one with
-// resource.NewAPIFinalizer(c, FinalizerName), which is v1.25.0's default.
-// The release's guarantee is that its first deploy is invisible on every
-// object.
-func TestDefaultFinalizerWritesWhatV125Wrote(t *testing.T) {
+var v125Finalizer = func(c client.Client) []ReconcilerOption {
+	return []ReconcilerOption{WithFinalizer(resource.NewAPIFinalizer(c, FinalizerName))}
+}
+
+// v1.28.0 changes what a live pass writes, and only that. A deletion pass
+// makes the same calls and leaves the same object (finalizers and
+// resourceVersion) as one with resource.NewAPIFinalizer(c, FinalizerName),
+// which is v1.25.0's default: removal strips the old name, as before.
+func TestDeletionWritesWhatV125Wrote(t *testing.T) {
 	other := "other.example.com/f"
 	cases := map[string]struct {
 		w      func() *Widget
 		exists bool
 	}{
-		"a new object":                       {func() *Widget { return finalizerWidget(false, false) }, false},
-		"a live object, old name":            {func() *Widget { return finalizerWidget(false, false, FinalizerName) }, true},
-		"a live object, old name and other":  {func() *Widget { return finalizerWidget(false, false, other, FinalizerName) }, true},
-		"a live object, other only":          {func() *Widget { return finalizerWidget(false, false, other) }, true},
-		"deleting, old name, external there": {func() *Widget { return finalizerWidget(true, false, FinalizerName) }, true},
-		"deleting, old name, external gone":  {func() *Widget { return finalizerWidget(true, false, FinalizerName) }, false},
-		"deleting, old name, orphan":         {func() *Widget { return finalizerWidget(true, true, FinalizerName) }, true},
-		"deleting, old name and other":       {func() *Widget { return finalizerWidget(true, false, other, FinalizerName) }, false},
-	}
-	v125 := func(c client.Client) []ReconcilerOption {
-		return []ReconcilerOption{WithFinalizer(resource.NewAPIFinalizer(c, FinalizerName))}
+		"external there":         {func() *Widget { return finalizerWidget(true, false, FinalizerName) }, true},
+		"external gone":          {func() *Widget { return finalizerWidget(true, false, FinalizerName) }, false},
+		"orphan":                 {func() *Widget { return finalizerWidget(true, true, FinalizerName) }, true},
+		"old name and other":     {func() *Widget { return finalizerWidget(true, false, other, FinalizerName) }, false},
+		"other only, gone":       {func() *Widget { return finalizerWidget(true, false, other) }, false},
+		"old name, orphan, gone": {func() *Widget { return finalizerWidget(true, true, other, FinalizerName) }, false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			gops, grv, gfin, ggone := finalizerRun(t, tc.w(), tc.exists, nil)
-			wops, wrv, wfin, wgone := finalizerRun(t, tc.w(), tc.exists, v125)
+			wops, wrv, wfin, wgone := finalizerRun(t, tc.w(), tc.exists, v125Finalizer)
 			if !slices.Equal(gops, wops) {
 				t.Errorf("calls = %v, want v1.25.0's %v", gops, wops)
 			}
 			if grv != wrv || ggone != wgone || !slices.Equal(gfin, wfin) {
 				t.Errorf("stored: resourceVersion %q finalizers %v gone %v; v1.25.0: %q %v %v", grv, gfin, ggone, wrv, wfin, wgone)
 			}
-			// And no new name is written anywhere.
-			if slices.Contains(gfin, QualifiedFinalizerName) {
-				t.Errorf("finalizers = %v: v1.27.0 must not write %q", gfin, QualifiedFinalizerName)
+		})
+	}
+}
+
+// The live pass of v1.28.0 (the table of docs/design-qualified-finalizer.md
+// §4): a new object gets the qualified name; one with the old name has it
+// replaced in place, in one more write than v1.25.0 made, and keeps another
+// controller's finalizers in order; one with both loses the old name; one
+// with the qualified name is left alone. No object ever ends with neither.
+func TestLivePassWritesTheQualifiedName(t *testing.T) {
+	other := "other.example.com/f"
+	cases := map[string]struct {
+		have       []string
+		want       []string
+		extraWrite bool // one write more than v1.25.0 made
+	}{
+		"a new object":                 {nil, []string{QualifiedFinalizerName}, false},
+		"old":                          {[]string{FinalizerName}, []string{QualifiedFinalizerName}, true},
+		"old, then other":              {[]string{FinalizerName, other}, []string{QualifiedFinalizerName, other}, true},
+		"other, then old":              {[]string{other, FinalizerName}, []string{other, QualifiedFinalizerName}, true},
+		"both":                         {[]string{FinalizerName, QualifiedFinalizerName}, []string{QualifiedFinalizerName}, true},
+		"both, with another between":   {[]string{QualifiedFinalizerName, other, FinalizerName}, []string{QualifiedFinalizerName, other}, true},
+		"the qualified name":           {[]string{QualifiedFinalizerName}, []string{QualifiedFinalizerName}, false},
+		"the qualified name and other": {[]string{other, QualifiedFinalizerName}, []string{other, QualifiedFinalizerName}, false},
+		"other only":                   {[]string{other}, []string{other, QualifiedFinalizerName}, false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			exists := tc.have != nil
+			gops, _, gfin, ggone := finalizerRun(t, finalizerWidget(false, false, tc.have...), exists, nil)
+			if ggone || !slices.Equal(gfin, tc.want) {
+				t.Errorf("finalizers = %v (gone %v), want %v", gfin, ggone, tc.want)
+			}
+			// What v1.25.0 does on the same object, for the write count: with the
+			// old name it adds nothing; with neither it adds the old name.
+			wops, _, _, _ := finalizerRun(t, finalizerWidget(false, false, tc.have...), exists, v125Finalizer)
+			updates := func(ops []string) int { return strings.Count(strings.Join(ops, ","), "update") }
+			wantUpdates := updates(wops)
+			if tc.extraWrite {
+				wantUpdates++
+			}
+			// v1.25.0 adds the old name to an object that carries only the
+			// qualified one: a write v1.28.0 doesn't make.
+			if !slices.Contains(tc.have, FinalizerName) && slices.Contains(tc.have, QualifiedFinalizerName) {
+				wantUpdates--
+			}
+			if updates(gops) != wantUpdates {
+				t.Errorf("update calls = %d in %v, want %d (v1.25.0: %v)", updates(gops), gops, wantUpdates, wops)
 			}
 		})
+	}
+}
+
+// The swap is one write in the middle of a pass, and the pass's own status
+// write comes after it. The swap takes back only the new resourceVersion from
+// the server's answer, so that status write carries the current one: it
+// doesn't conflict, and it writes what Observe set in memory in the same
+// pass. A swap that left the object at the old resourceVersion would turn the
+// first pass on every existing object into a conflict and a requeue.
+func TestSwapPassWritesStatusWithoutConflict(t *testing.T) {
+	srv := newTraceServer(t, finalizerWidget(false, false, FinalizerName))
+	p := &widgetProvider{ops: srv.ops, exists: func(*Widget) bool { return true }}
+	r := NewReconciler(&fake.Manager{Client: srv.c, Scheme: srv.scheme}, resource.ManagedKind(widgetGVK), WithExternalConnecter(p))
+	res, err := r.Reconcile(context.Background(), reqFor("w"))
+	if err != nil || isRateLimitedRequeue(res) {
+		t.Fatalf("Reconcile = %v, %v: the pass after a swap conflicted", res, err)
+	}
+	stored := srv.widget("w")
+	if !slices.Equal(stored.Finalizers, []string{QualifiedFinalizerName}) {
+		t.Errorf("finalizers = %v, want only %q", stored.Finalizers, QualifiedFinalizerName)
+	}
+	if got := stored.GetCondition(prv1.TypeSynced); got.Status != metav1.ConditionTrue {
+		t.Errorf("Synced = %+v: the pass's status write didn't land", got)
+	}
+	if got := stored.GetCondition(prv1.TypeReady); got.Status != metav1.ConditionTrue {
+		t.Errorf("Ready = %+v: what Observe set in memory before the swap was dropped", got)
 	}
 }
 
@@ -254,7 +326,7 @@ func TestCredentialUseOwnersAreBothNames(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "creds", Namespace: "demo"}}
 			w := newCUWorld(t, deleting("other", f), secret)
-			def := resource.NewMultiNameAPIFinalizer(w.srv.c, FinalizerName, FinalizerNames()...)
+			def := newDefaultFinalizer(w.srv.c)
 			r := w.reconciler(nil, &widgetProvider{ops: w.srv.ops, exists: func(*Widget) bool { return false }}, secretRef("creds"), WithFinalizer(def))
 			if !slices.Equal(r.cu.owners, FinalizerNames()) {
 				t.Fatalf("owners = %v, want %v", r.cu.owners, FinalizerNames())

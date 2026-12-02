@@ -12,6 +12,69 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-02 — v1.28.0: the runtime writes the qualified finalizer name
+- **Step 2 of [#46](https://github.com/krateo-platformops/provider-runtime/issues/46)**
+  (the maintainer's decisions of 2026-12-01 and 2026-12-02; the reasoning is
+  [the design](./design-qualified-finalizer.md)). The default finalizer now
+  **adds `managedresource.krateo.io/finalizer`**, and on a live pass **swaps**
+  `finalizer.managedresource.krateo.io` for it. Removal still strips both
+  names, and an object that carries either has the finalizer.
+- **Tagged before every consumer had pinned v1.27.0** (the maintainer,
+  2026-12-02). The library tag changes nothing on a cluster; the risk arrives
+  only when a consumer adopts v1.28.0. Krateo's installer pins a consumer's
+  v1.28.0-based release only after that consumer's v1.27.0-based release is
+  pinned, rolled and live, so a rollback lands on a release that removes the
+  new name. Outside the installer, do the same: run a v1.27.0-based release
+  before a v1.28.0-based one.
+- **What changes on an object: its `metadata.finalizers`.** One write per live
+  object, on the first live pass after the upgrade: the old name is replaced
+  in place, by the new one, in one `Update`, and the object's other
+  finalizers keep their order. No event, condition, requeue or log line
+  differs; the write is the managed object's own. An object that is being
+  deleted is never written by this: the API server refuses a finalizer added to
+  one, and the deletion pass only removes. A new object gets the new name
+  directly.
+- **The API server's warning stops** for every object that carries the new name
+  only: it warned "prefer a domain-qualified finalizer name including a path"
+  on every write of one with the old name (an envtest checks both, with the old
+  name as the control).
+- **Don't skip v1.27.0, and don't roll back past it.** A release before v1.27.0
+  can't remove the new name, so after such a rollback a deletion of an object
+  that carries only the new name hangs in `Terminating`, with no event and no
+  error. Two pods of v1.25.0 and v1.28.0 running together also write against
+  each other, one write per pass, until one is gone (the old one adds its name,
+  the new one swaps it). To clear a stuck deletion, read the object's
+  finalizers, then write back those that aren't the runtime's:
+  `kubectl get <kind> <name> -n <namespace> -o jsonpath='{.metadata.finalizers}'`,
+  then
+  `kubectl patch <kind> <name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":["<another controller's finalizer>"]}}'`,
+  or `-p '{"metadata":{"finalizers":null}}'` when it has no other. The merge
+  patch replaces the whole list.
+- **Move code that touches the runtime's finalizer.** Grep a provider for all
+  three: the symbol `FinalizerName` (`reconciler.FinalizerName`, deprecated
+  since v1.27.0, value unchanged); the string literal
+  `finalizer.managedresource.krateo.io`; and code that matches finalizers by
+  prefix or substring (`strings.HasPrefix(f, "finalizer.")`, a `Contains` on
+  `managedresource`), which no longer matches the new name. Use
+  `reconciler.FinalizerNames()` (since v1.27.0; the new name is first from
+  v1.28.0). A provider that passes its own finalizer with `WithFinalizer`, or
+  `resource.NewAPIFinalizer(c, FinalizerName)`, is not touched: that finalizer
+  keeps its own name and is not swapped.
+- **API, since v1.28.0.** `resource.NewMigratingAPIFinalizer(c, add, legacy...)`
+  (a `MultiNameAPIFinalizer` that swaps), and `FinalizerNames()` lists
+  `QualifiedFinalizerName` first.
+- **Credential-use stays inert unless a provider wires it.** Its owner
+  finalizers, on the default finalizer, remain both names, so a holder with
+  either is established.
+- **Before any later shrink** of the accepted set to the new name only, list
+  every object that still carries the old name, in every kind the provider
+  serves, and expect none:
+  `kubectl get <kind> -A -o json | jq -r '.items[] | select((.metadata.finalizers // []) | index("finalizer.managedresource.krateo.io")) | "\(.metadata.namespace)/\(.metadata.name)"'`.
+  An object the runtime never reaches on a live pass (paused, or failing
+  `Connect` or `Observe`) keeps the old name until it is deleted or reconciled.
+- **The `NamespaceFinalizersRemaining` text** in a stuck namespace's status names
+  the new finalizer from now on: a runbook that greps it needs both names.
+
 ## 2026-12-01 — v1.27.0: the runtime recognises a qualified finalizer name
 - **Decision** (the maintainer, 2026-12-01, [#46](https://github.com/krateo-platformops/provider-runtime/issues/46)).
   The managed-resource finalizer `finalizer.managedresource.krateo.io` has no

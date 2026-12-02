@@ -432,7 +432,7 @@ func TestD8EnvtestMarkerIsWrittenOnTheRealPath(t *testing.T) {
 		if r := remote(t, tpA); acts[0].Parent().SpanID() != r.SpanID() || acts[0].SpanContext().TraceID() != r.TraceID() {
 			t.Errorf("the first act's parent is %s, want the upstream", acts[0].Parent().SpanID())
 		}
-		if got := liveWidget(t, key).GetFinalizers(); len(got) != 1 || got[0] != FinalizerName {
+		if got := liveWidget(t, key).GetFinalizers(); len(got) != 1 || got[0] != QualifiedFinalizerName {
 			t.Errorf("finalizers = %v: the default finalizer didn't run", got)
 		}
 	})
