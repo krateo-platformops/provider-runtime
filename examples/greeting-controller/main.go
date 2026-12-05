@@ -70,6 +70,21 @@ func (g *Greeting) SetConditions(c ...prv1.Condition) {
 	g.Status.SetConditions(c...)
 }
 
+// GetObservedGeneration satisfies resource.GenerationObserver. Implementing it
+// is the opt-in: the reconciler then records the metadata.generation each
+// successful pass observed in status.observedGeneration, which crd.yaml must
+// declare.
+func (g *Greeting) GetObservedGeneration() int64 {
+	return g.Status.GetObservedGeneration()
+}
+
+// SetObservedGeneration satisfies resource.GenerationObserver.
+func (g *Greeting) SetObservedGeneration(gen int64) {
+	g.Status.SetObservedGeneration(gen)
+}
+
+var _ resource.GenerationObserver = &Greeting{}
+
 // DeepCopyObject satisfies runtime.Object.
 func (g *Greeting) DeepCopyObject() runtime.Object {
 	out := &Greeting{TypeMeta: g.TypeMeta, Spec: g.Spec}

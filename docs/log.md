@@ -12,6 +12,38 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-05 — v1.30.0: status.observedGeneration, the generation Ready describes
+- **What is written, and when.** `apis/common/v1.ConditionedStatus` has
+  `ObservedGeneration` (`status.observedGeneration`, `int64`, omitted when zero),
+  with `GetObservedGeneration` and `SetObservedGeneration`. The reconciler sets it
+  to the `metadata.generation` the pass read at its start, on every status write
+  of a pass whose external `Observe` returned without error: up to date, create
+  (also withheld by policy, and observe-only with the resource absent), update
+  (also withheld), the delete paths after `Observe`, and an error from `Create`,
+  `Update` or `Delete`, because `Ready` there is this spec's attempt (the one
+  `Observe` set, or the runtime's `Creating` or `Deleting`). It never stamps a
+  generation read later in the pass.
+- **What leaves it alone.** A governor deferral (also one after `Observe`), a
+  pause, a `Connect` error, an `Observe` error, and every pass that returns before
+  `Observe` (such as an orphan deletion). The value then stays at the last
+  completed pass: behind the generation, never ahead of it.
+- **Opt-in, per kind.** A kind implements the new `resource.GenerationObserver`
+  (`GetObservedGeneration`, `SetObservedGeneration`, delegating to its
+  `ConditionedStatus`) and regenerates its CRD so `status` carries the field.
+  It is not part of `Managed`, so nothing breaks at compile time, and a kind that
+  doesn't implement it behaves exactly as before. Without the field in the CRD the
+  API server prunes the value: harmless, and no extra write, because every pass
+  already ends in one `Status().Update`. `examples/greeting-controller` is the
+  reference.
+- **Who reads it.** Krateo's composition rollup reads a child's `Ready=True` as
+  stale when `status.observedGeneration` is below `metadata.generation`, and the
+  Helm 4 wait in krateo plumbing reads the same top-level field and no
+  per-condition one (decided 2026-12-05). A child that publishes neither is never
+  stale, which is what every provider-runtime kind was until now.
+- **Channel touched.** The status field only: no condition, event, requeue or log
+  change. The management-policy truth table gains a last column,
+  `records-generation`.
+
 ## 2026-12-05 — v1.29.0: `docs/ready-reasons.json`, the Ready reasons as data
 - **What it is.** [`docs/ready-reasons.json`](./ready-reasons.json) lists every
   Ready reason `apis/common/v1/condition.go` constructs: its status and, for a

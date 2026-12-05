@@ -37,6 +37,26 @@ type Conditioned interface {
 	GetCondition(prv1.ConditionType) prv1.Condition
 }
 
+// A GenerationObserver records in status.observedGeneration the
+// metadata.generation its status was last observed at. It is opt-in and
+// deliberately not part of Managed, so a kind that doesn't implement it
+// compiles and behaves as before.
+//
+// The reconciler sets it, on a pass whose external Observe succeeded, to the
+// metadata.generation that pass read, so the Ready and Synced conditions of
+// that pass describe that generation's spec. A deferral, a pause, a Connect
+// or Observe error, or any pass that returns before Observe leaves it alone.
+// A kind implements it by delegating to the ConditionedStatus its status
+// embeds (apis/common/v1: GetObservedGeneration, SetObservedGeneration).
+//
+// The kind's CRD must carry status.observedGeneration: regenerate it. Without
+// the field the API server prunes the value, which is harmless but means it
+// never reads back.
+type GenerationObserver interface {
+	GetObservedGeneration() int64
+	SetObservedGeneration(int64)
+}
+
 // A Finalizer manages the finalizers on the resource.
 type Finalizer interface {
 	AddFinalizer(ctx context.Context, obj Object) error

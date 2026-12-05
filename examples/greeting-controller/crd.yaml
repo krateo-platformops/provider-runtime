@@ -27,4 +27,9 @@ spec:
                   type: string
             status:
               type: object
+              properties:
+                observedGeneration:
+                  description: The metadata.generation the reconciler last observed; Ready and Synced describe that generation's spec.
+                  type: integer
+                  format: int64
               x-kubernetes-preserve-unknown-fields: true

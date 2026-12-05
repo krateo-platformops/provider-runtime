@@ -70,6 +70,10 @@ func (w *Widget) GetCondition(ct prv1.ConditionType) prv1.Condition {
 
 func (w *Widget) SetConditions(c ...prv1.Condition) { w.Status.SetConditions(c...) }
 
+// Widget opts in to status.observedGeneration (resource.GenerationObserver).
+func (w *Widget) GetObservedGeneration() int64  { return w.Status.GetObservedGeneration() }
+func (w *Widget) SetObservedGeneration(g int64) { w.Status.SetObservedGeneration(g) }
+
 type WidgetList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`

@@ -1073,7 +1073,20 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	// (TestNoStatusWriteBypassesWriteStatus). passErr is the error the path goes on to return, or nil. A
 	// conflict isn't retried: it stays an error, which names the likely cause
 	// and keeps passErr (see ExternalClient, and statusConflict).
+	//
+	// It also records the generation the pass read in status.observedGeneration, for a kind
+	// that implements resource.GenerationObserver, but only once Observe has returned without
+	// error (observed). The generation is the one read at the start of the pass, never one
+	// read again later: a conflicting status write is not retried (statusConflict only
+	// describes), and a write that succeeds stamps what the pass observed.
+	generation := managed.GetGeneration()
+	observed := false
 	writeStatus := func(passErr error) error {
+		if observed {
+			if g, ok := managed.(resource.GenerationObserver); ok {
+				g.SetObservedGeneration(generation)
+			}
+		}
 		policySynced(managed, start)
 		refusedSynced(managed, start, cup.refused)
 		started := time.Now()
@@ -1203,6 +1216,11 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	// deferred ends a pass whose next external call the governor deferred.
 	deferred := func(d *ratelimit.Deferral) (reconcile.Result, error) {
 		cup.deferred = true
+		// A deferral never moves observedGeneration, also when it comes after Observe (the gate
+		// before Create, Update or Delete): the pass acted on nothing, and the next one observes
+		// again. The value stays where the last completed pass left it, so a reader sees a
+		// generation that is behind, never ahead.
+		observed = false
 		pass.deferred(d)
 		return r.deferReconcile(log, managed, pristine, d, func() error {
 			return writeStatus(nil)
@@ -1299,6 +1317,8 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		}
 		return reconcile.Result{}, werr
 	}
+	// Observe answered: from here every status write records the generation this pass read.
+	observed = true
 
 	// A successful Observe must set Ready. If it is still the NotObserved marker an earlier
 	// failure left, this path of the provider's Observe never sets it. The runtime cannot

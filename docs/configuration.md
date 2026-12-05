@@ -631,6 +631,38 @@ Recorded when `RateLimit.Metrics` is set (meter
 A missing input disables that input only. It is logged once at Info, and the
 other inputs still apply.
 
+## Opt in to status.observedGeneration
+
+Since v1.30.0 the reconciler can record, in `status.observedGeneration`, the
+`metadata.generation` a pass observed, so a reader can tell that a `Ready=True`
+describes the current spec and not an older one. Krateo's composition rollup and
+the Helm 4 wait in krateo plumbing read it. It is opt-in, per kind; a kind that
+does nothing behaves exactly as before.
+
+1. **Implement `resource.GenerationObserver`** on the managed type, by
+   delegating to the `ConditionedStatus` its status embeds:
+
+   ```go
+   func (g *Greeting) GetObservedGeneration() int64   { return g.Status.GetObservedGeneration() }
+   func (g *Greeting) SetObservedGeneration(n int64)  { g.Status.SetObservedGeneration(n) }
+   ```
+
+2. **Regenerate the CRD** so `status` carries `observedGeneration` (integer,
+   format int64). `ConditionedStatus` has the field, so a CRD generated from
+   the type already includes it; a hand-written CRD needs it added (see
+   [greeting-controller](../examples/greeting-controller/crd.yaml)). Without
+   it the API server prunes the value: harmless, with no extra write (every
+   pass already ends in one `Status().Update`), but it never reads back.
+
+When it is written: on every status write of a pass whose external `Observe`
+returned without error, with the generation that pass read at its start,
+including a pass that goes on to fail in `Create`, `Update` or `Delete`. On those
+paths `Ready` is the one `Observe` set for this spec, or, for `Create` and
+`Delete`, the runtime's `Creating` and `Deleting`. When it is not written: a
+deferral (also one after `Observe`), a pause, a `Connect` or `Observe` error, and
+any pass that returns before `Observe`. The value then stays at the last
+completed pass, behind the generation, never ahead.
+
 ## Runtime switches: annotations on managed resources
 
 Set by users/operators on each managed CR, honored by the reconcile loop

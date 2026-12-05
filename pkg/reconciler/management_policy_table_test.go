@@ -53,6 +53,11 @@ package reconciler
 //	requeue            rate-limited when Reconcile returned an error (the
 //	                   controller requeues it with backoff) or asked for
 //	                   Requeue; after=<d> for RequeueAfter; otherwise none
+//	records-generation true when the pass stored the generation it read in
+//	                   status.observedGeneration, false when it left the
+//	                   earlier value, (gone) when the object was deleted.
+//	                   The last column, added in v1.30.0: unstructured-runtime's
+//	                   file has none, so diff the first 17 columns
 //
 // An empty cell is -. Rows are management-policy outer, then deletion-policy,
 // then state inner: 8 × 4 × 5 = 160 rows and the header. The two lists, and
@@ -92,7 +97,17 @@ var mgmtTableColumns = []string{
 	"ready-status", "ready-reason", "ready-message",
 	"synced-status", "synced-reason", "synced-message",
 	"events", "error", "requeue",
+	"records-generation",
 }
+
+// The row's object has this generation, and status.observedGeneration an
+// earlier pass left at mgmtTableGenBefore. The records-generation cell reads
+// true when the pass stored the generation, false when it left the earlier
+// value.
+const (
+	mgmtTableGen       int64 = 7
+	mgmtTableGenBefore int64 = 3
+)
 
 // mgmtTableState is the state of the external resource, and whether the
 // managed object is being deleted.
@@ -254,6 +269,8 @@ func mgmtTableRowSeeded(t *testing.T, seed, mp, dp string, st mgmtTableState) ([
 	}
 	w := newWidget("w", ann)
 	w.SetFinalizers([]string{seed})
+	w.Generation = mgmtTableGen
+	w.Status.ObservedGeneration = mgmtTableGenBefore
 	if st.deleting {
 		ts := metav1.NewTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 		w.SetDeletionTimestamp(&ts)
@@ -279,10 +296,12 @@ func mgmtTableRowSeeded(t *testing.T, seed, mp, dp string, st mgmtTableState) ([
 	}
 
 	stored := &Widget{}
+	gone := false
 	gerr := s.raw.Get(context.Background(), reqFor("w").NamespacedName, stored)
 	switch {
 	case kerrors.IsNotFound(gerr):
 		cells = append(cells, "true", "(gone)", "(gone)", "(gone)", "(gone)", "(gone)", "(gone)")
+		gone = true
 	case gerr != nil:
 		t.Fatalf("get the stored widget: %v", gerr)
 	default:
@@ -304,6 +323,16 @@ func mgmtTableRowSeeded(t *testing.T, seed, mp, dp string, st mgmtTableState) ([
 		errCell = err.Error()
 	}
 	cells = append(cells, mgmtOr(errCell, "-"), mgmtRequeueCell(res, err))
+	switch {
+	case gone:
+		cells = append(cells, "(gone)")
+	case stored.Status.ObservedGeneration == mgmtTableGen:
+		cells = append(cells, "true")
+	case stored.Status.ObservedGeneration == mgmtTableGenBefore:
+		cells = append(cells, "false")
+	default:
+		t.Fatalf("stored observedGeneration %d is neither the row's generation %d nor the earlier %d", stored.Status.ObservedGeneration, mgmtTableGen, mgmtTableGenBefore)
+	}
 
 	for i, c := range cells {
 		cells[i] = mgmtOr(mgmtTSVSafe(c), "-")
@@ -381,6 +410,12 @@ func checkMgmtTableContracts(t *testing.T, rows [][]string) {
 		key := fmt.Sprintf("%s/%s/%s", r[0], r[1], r[2])
 		if r[2] == "deleting-absent" && (r[col["delete"]] != "0" || r[col["finalizer-removed"]] != "true") {
 			t.Errorf("%s: delete=%s finalizer-removed=%s; this runtime removes the finalizer without a Delete when the resource is absent", key, r[col["delete"]], r[col["finalizer-removed"]])
+		}
+		if r[col["observe"]] == "0" && r[col["records-generation"]] == "true" {
+			t.Errorf("%s: records-generation true without an Observe call; the generation is recorded only after a successful Observe", key)
+		}
+		if r[col["observe"]] == "1" && r[col["records-generation"]] == "false" {
+			t.Errorf("%s: Observe succeeded and the row's status was written, but the generation was not recorded", key)
 		}
 		if (r[1] == meta.DeletionPolicyOrphan || r[1] == "orphaned") && r[col["delete"]] != "0" {
 			t.Errorf("%s: delete=%s; a deletion policy that keeps the resource always wins (D5)", key, r[col["delete"]])
