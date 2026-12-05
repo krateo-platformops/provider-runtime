@@ -130,28 +130,6 @@ type ConditionedStatus struct {
 	// Conditions of the resource.
 	// +optional
 	Conditions []Condition `json:"conditions,omitempty"`
-
-	// ObservedGeneration is the metadata.generation of the object when the
-	// reconciler last observed it: the Ready and Synced conditions describe
-	// that generation's spec. It is written only by a reconciler pass whose
-	// external Observe succeeded, and only for a kind that implements
-	// resource.GenerationObserver; otherwise it stays zero and is omitted.
-	// A Ready=True beside an ObservedGeneration below metadata.generation is
-	// stale: it describes an older spec.
-	// +optional
-	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
-}
-
-// GetObservedGeneration returns the generation the status was last observed at.
-// A kind that opts in to resource.GenerationObserver delegates to it.
-func (s *ConditionedStatus) GetObservedGeneration() int64 {
-	return s.ObservedGeneration
-}
-
-// SetObservedGeneration records the generation the status was observed at. A
-// kind that opts in to resource.GenerationObserver delegates to it.
-func (s *ConditionedStatus) SetObservedGeneration(g int64) {
-	s.ObservedGeneration = g
 }
 
 // NewConditionedStatus returns a stat with the supplied conditions set.

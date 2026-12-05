@@ -46,8 +46,19 @@ type Conditioned interface {
 // metadata.generation that pass read, so the Ready and Synced conditions of
 // that pass describe that generation's spec. A deferral, a pause, a Connect
 // or Observe error, or any pass that returns before Observe leaves it alone.
-// A kind implements it by delegating to the ConditionedStatus its status
-// embeds (apis/common/v1: GetObservedGeneration, SetObservedGeneration).
+// So does a pass whose Ready is True while Observe reported the resource out of
+// date (typically a pass that goes on to Update): a generation is never
+// recorded beside a Ready=True that Observe reported as not matching it. A
+// Ready that is not True, an up-to-date Observe, and UpdateWithheldByPolicy do
+// record it.
+//
+// The field is the kind's own: it declares an int64 ObservedGeneration with
+// the JSON tag "observedGeneration,omitempty" at the top
+// level of its status, beside the inlined ConditionedStatus, and implements the
+// two methods on the managed type over it. (ConditionedStatus doesn't carry it:
+// a kind that already declares the field would shadow an embedded one.) A
+// status that already has such a field, with the same meaning, just adds the
+// two methods.
 //
 // The kind's CRD must carry status.observedGeneration: regenerate it. Without
 // the field the API server prunes the value, which is harmless but means it

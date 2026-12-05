@@ -414,8 +414,13 @@ func checkMgmtTableContracts(t *testing.T, rows [][]string) {
 		if r[col["observe"]] == "0" && r[col["records-generation"]] == "true" {
 			t.Errorf("%s: records-generation true without an Observe call; the generation is recorded only after a successful Observe", key)
 		}
-		if r[col["observe"]] == "1" && r[col["records-generation"]] == "false" {
-			t.Errorf("%s: Observe succeeded and the row's status was written, but the generation was not recorded", key)
+		// The harness's Observe reports a healthy (Ready=True) drifted resource: when the pass goes
+		// on to call Update, Ready=True describes the old spec, so the generation stays behind.
+		// Every other pass that observes records it (up to date, absent, update withheld, deleting).
+		if got := r[col["records-generation"]]; r[col["observe"]] == "1" && got != "(gone)" {
+			if want := fmt.Sprint(r[col["update"]] != "1"); got != want {
+				t.Errorf("%s: records-generation %s with update=%s, want %s (Ready=True beside an out-of-date Observe is never recorded)", key, got, r[col["update"]], want)
+			}
 		}
 		if (r[1] == meta.DeletionPolicyOrphan || r[1] == "orphaned") && r[col["delete"]] != "0" {
 			t.Errorf("%s: delete=%s; a deletion policy that keeps the resource always wins (D5)", key, r[col["delete"]])

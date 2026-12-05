@@ -44,7 +44,7 @@ const (
 // ConditionedStatus are not promoted to it.
 type plainManaged struct {
 	metav1.ObjectMeta
-	Status prv1.ConditionedStatus `json:"status"`
+	Status genStatus `json:"status"` // carries the field, but the type has no methods for it
 }
 
 func (m *plainManaged) GetObjectKind() schema.ObjectKind { return schema.EmptyObjectKind }
@@ -62,7 +62,37 @@ func (m *plainManaged) GetCondition(ct prv1.ConditionType) prv1.Condition {
 }
 func (m *plainManaged) SetConditions(c ...prv1.Condition) { m.Status.SetConditions(c...) }
 
-var _ resource.GenerationObserver = &fake.Managed{}
+// genManaged is a managed kind that opts in: its own status declares
+// observedGeneration beside the inlined ConditionedStatus, and the managed type
+// implements resource.GenerationObserver over it.
+type genManaged struct {
+	metav1.ObjectMeta
+	Status genStatus `json:"status"`
+}
+
+type genStatus struct {
+	prv1.ConditionedStatus `json:",inline"`
+	ObservedGeneration     int64 `json:"observedGeneration,omitempty"`
+}
+
+func (m *genManaged) GetObjectKind() schema.ObjectKind { return schema.EmptyObjectKind }
+func (m *genManaged) DeepCopyObject() runtime.Object {
+	out := &genManaged{}
+	j, err := json.Marshal(m)
+	if err != nil {
+		panic(err)
+	}
+	_ = json.Unmarshal(j, out)
+	return out
+}
+func (m *genManaged) GetCondition(ct prv1.ConditionType) prv1.Condition {
+	return m.Status.GetCondition(ct)
+}
+func (m *genManaged) SetConditions(c ...prv1.Condition) { m.Status.SetConditions(c...) }
+func (m *genManaged) GetObservedGeneration() int64      { return m.Status.ObservedGeneration }
+func (m *genManaged) SetObservedGeneration(g int64)     { m.Status.ObservedGeneration = g }
+
+var _ resource.GenerationObserver = &genManaged{}
 
 // genWorld is a mock API server for one object.
 type genWorld struct {
@@ -92,9 +122,9 @@ func (w *genWorld) client() *test.MockClient {
 				ts = &n
 			}
 			switch o := obj.(type) {
-			case *fake.Managed:
+			case *genManaged:
 				o.ObjectMeta = metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace, UID: types.UID("uid-" + key.Name), Generation: gen, Annotations: anns, DeletionTimestamp: ts}
-				o.ObservedGeneration = genBefore
+				o.Status.ObservedGeneration = genBefore
 				o.SetConditions(fixedReady)
 			case *plainManaged:
 				o.ObjectMeta = metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace, UID: types.UID("uid-" + key.Name), Generation: gen, Annotations: anns, DeletionTimestamp: ts}
@@ -118,8 +148,8 @@ func (w *genWorld) stored() (obsGen int64, ready prv1.Condition, wrote bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	switch o := w.persisted.(type) {
-	case *fake.Managed:
-		return o.ObservedGeneration, o.GetCondition(prv1.TypeReady), true
+	case *genManaged:
+		return o.Status.ObservedGeneration, o.GetCondition(prv1.TypeReady), true
 	case *plainManaged:
 		return o.Status.ObservedGeneration, o.GetCondition(prv1.TypeReady), true
 	}
@@ -152,7 +182,7 @@ var readyAtThisSpec = prv1.Condition{
 
 func (w *genWorld) run(t *testing.T, s genScript) (reconcile.Result, error) {
 	t.Helper()
-	var obj client.Object = &fake.Managed{}
+	var obj client.Object = &genManaged{}
 	if w.plain {
 		obj = &plainManaged{}
 	}
@@ -209,6 +239,10 @@ func TestObservedGenerationPaths(t *testing.T) {
 	upToDate := observeAs(readyAtThisSpec, true, true)
 	drifted := observeAs(readyAtThisSpec, true, false)
 	absent := observeAs(prv1.Unavailable(), false, false)
+	driftedFalse := observeAs(prv1.Unavailable(), true, false)
+	readyTrueAtThisSpec := func(c prv1.Condition) bool {
+		return c.Status == metav1.ConditionTrue && c.Reason == readyAtThisSpec.Reason
+	}
 
 	cases := []struct {
 		name     string
@@ -225,17 +259,28 @@ func TestObservedGenerationPaths(t *testing.T) {
 		{name: "create", s: genScript{observe: absent}, wantSet: true},
 		{name: "create, withheld by policy", anns: policyAnn("observe,update"), s: genScript{observe: absent}, wantSet: true},
 		{name: "absent, observe-only", anns: policyAnn("observe"), s: genScript{observe: absent}, wantSet: true, wantErr: true},
-		{name: "update", s: genScript{observe: drifted}, wantSet: true},
-		{name: "update, withheld by policy", anns: policyAnn("observe,create"), s: genScript{observe: drifted}, wantSet: true},
+		// Ready=True beside UpdateWithheldByPolicy is the runtime's verdict on this spec: recorded.
+		{name: "update, withheld by policy", anns: policyAnn("observe,create"), s: genScript{observe: drifted}, wantSet: true,
+			ready: func(c prv1.Condition) bool {
+				return c.Status == metav1.ConditionTrue && c.Reason == prv1.ReasonUpdateWithheldByPolicy
+			}},
+		// Observe's Ready is not True: it can't be misread as healthy, so the generation is recorded.
+		{name: "update, Ready=False from Observe", s: genScript{observe: driftedFalse}, wantSet: true},
+		{name: "update error, Ready=False from Observe", s: genScript{observe: driftedFalse, updateErr: errGen}, wantSet: true, wantErr: true},
+		{name: "finalizer error, Ready=False from Observe", s: genScript{observe: driftedFalse, finalizerErr: errGen}, wantSet: true, wantErr: true},
 		{name: "delete", deleting: true, s: genScript{observe: observeAs(prv1.Available(), true, true)}, wantSet: true},
+		{name: "delete, drifted", deleting: true, s: genScript{observe: observeAs(prv1.Available(), true, false)}, wantSet: true},
 		{name: "delete error", deleting: true, s: genScript{observe: observeAs(prv1.Available(), true, true), delErr: errGen}, wantSet: true, wantErr: true,
 			ready: func(c prv1.Condition) bool { return c.Reason == prv1.ReasonDeleting }},
 		{name: "create error", s: genScript{observe: absent, createErr: errGen}, wantSet: true, wantErr: true,
 			ready: func(c prv1.Condition) bool { return c.Reason == prv1.ReasonCreating }},
-		{name: "update error", s: genScript{observe: drifted, updateErr: errGen}, wantSet: true, wantErr: true,
-			ready: func(c prv1.Condition) bool { return c.Reason == readyAtThisSpec.Reason }},
-		{name: "finalizer error after Observe", s: genScript{observe: drifted, finalizerErr: errGen}, wantSet: true, wantErr: true,
-			ready: func(c prv1.Condition) bool { return c.Reason == readyAtThisSpec.Reason }},
+
+		// Ready=True that Observe reported as not matching the spec (out of date): the generation
+		// stays behind, whether Update succeeds, fails, or the finalizer cannot be added. The next
+		// pass, whose Observe reports up to date, advances it.
+		{name: "update succeeds, Ready=True and out of date", s: genScript{observe: drifted}, ready: readyTrueAtThisSpec},
+		{name: "update error, Ready=True and out of date", s: genScript{observe: drifted, updateErr: errGen}, wantErr: true, ready: readyTrueAtThisSpec},
+		{name: "finalizer error, Ready=True and out of date", s: genScript{observe: drifted, finalizerErr: errGen}, wantErr: true, ready: readyTrueAtThisSpec},
 
 		// Before Observe, or Observe failed: unchanged.
 		{name: "paused", anns: map[string]string{meta.AnnotationKeyReconciliationPaused: "true"}, s: genScript{observe: upToDate}},
@@ -287,6 +332,9 @@ func TestObservedGenerationPaths(t *testing.T) {
 				if !wrote {
 					t.Fatalf("the pass wrote no status")
 				}
+				if tc.ready != nil && !tc.ready(ready) {
+					t.Errorf("stored Ready = %s/%s (%q), not the one this pass leaves", ready.Status, ready.Reason, ready.Message)
+				}
 				switch {
 				case plain:
 					// The kind doesn't opt in: the field is never touched (it can't be), and the pass is the same.
@@ -296,9 +344,6 @@ func TestObservedGenerationPaths(t *testing.T) {
 				case tc.wantSet:
 					if got != genRead {
 						t.Errorf("observedGeneration = %d, want %d: the generation the pass read", got, genRead)
-					}
-					if tc.ready != nil && !tc.ready(ready) {
-						t.Errorf("stored Ready = %s/%s (%q), not the one this pass leaves", ready.Status, ready.Reason, ready.Message)
 					}
 				default:
 					if got != genBefore {
@@ -368,10 +413,17 @@ func TestObservedGenerationPersistsOnAnAPIServer(t *testing.T) {
 	p := &widgetProvider{ops: &apiOps{}}
 	r := liveReconciler(traceClient, p)
 
+	// The first pass has work to do (Ready=True, out of date, then Update): the generation stays
+	// behind. The second observes the resource up to date and records it.
 	mustReconcile(t, r, "observedgen")
 	w := liveWidget(t, key)
-	if w.Generation < 1 || w.Status.ObservedGeneration != w.Generation {
-		t.Fatalf("after the first pass observedGeneration = %d, generation = %d; want them equal and set", w.Status.ObservedGeneration, w.Generation)
+	if w.Generation < 1 || w.Status.ObservedGeneration != 0 {
+		t.Fatalf("after the first pass observedGeneration = %d, generation = %d; want it behind (0) beside Ready=True and an Update", w.Status.ObservedGeneration, w.Generation)
+	}
+	mustReconcile(t, r, "observedgen")
+	w = liveWidget(t, key)
+	if w.Status.ObservedGeneration != w.Generation {
+		t.Fatalf("after the second pass observedGeneration = %d, generation = %d; want them equal and set", w.Status.ObservedGeneration, w.Generation)
 	}
 	first := w.Generation
 
@@ -392,7 +444,13 @@ func TestObservedGenerationPersistsOnAnAPIServer(t *testing.T) {
 		t.Errorf("after a failed Observe observedGeneration = %d, want %d (generation is %d)", w.Status.ObservedGeneration, first, w.Generation)
 	}
 
+	// The edited spec is out of date at Observe and Ready=True: the pass updates, and the
+	// generation stays behind until the next pass observes it up to date.
 	p.observeErr = nil
+	mustReconcile(t, r, "observedgen")
+	if w = liveWidget(t, key); w.Status.ObservedGeneration != first {
+		t.Errorf("after the pass that updated observedGeneration = %d, want %d (generation is %d)", w.Status.ObservedGeneration, first, w.Generation)
+	}
 	mustReconcile(t, r, "observedgen")
 	if w = liveWidget(t, key); w.Status.ObservedGeneration != w.Generation {
 		t.Errorf("after the next pass observedGeneration = %d, want the generation %d", w.Status.ObservedGeneration, w.Generation)

@@ -13,28 +13,44 @@ Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
 ## 2026-12-05 — v1.30.0: status.observedGeneration, the generation Ready describes
-- **What is written, and when.** `apis/common/v1.ConditionedStatus` has
-  `ObservedGeneration` (`status.observedGeneration`, `int64`, omitted when zero),
-  with `GetObservedGeneration` and `SetObservedGeneration`. The reconciler sets it
-  to the `metadata.generation` the pass read at its start, on every status write
-  of a pass whose external `Observe` returned without error: up to date, create
-  (also withheld by policy, and observe-only with the resource absent), update
-  (also withheld), the delete paths after `Observe`, and an error from `Create`,
-  `Update` or `Delete`, because `Ready` there is this spec's attempt (the one
-  `Observe` set, or the runtime's `Creating` or `Deleting`). It never stamps a
-  generation read later in the pass.
+- **What is written, and when.** `status.observedGeneration` (`int64`, omitted
+  when zero), on a kind that implements `resource.GenerationObserver`. The
+  reconciler sets it to the `metadata.generation` the pass read at its start, on
+  every status write of a pass whose external `Observe` returned without error,
+  under one rule: **never record a generation beside a `Ready=True` that
+  `Observe` itself reported as not matching that generation's spec.** So it is
+  written when `Ready`, as it stands at the write, is not `True` (it can't be
+  misread as healthy), or `Observe` reported
+  the resource up to date, or `Ready` is `UpdateWithheldByPolicy` (the runtime's
+  deliberate verdict on this spec). That covers up to date, create (also
+  withheld by policy, and observe-only with the resource absent), update
+  withheld, the delete paths, a refusal (`Observe` sets `Ready=False` and
+  reports out of date) whether `Update` runs or is withheld, and an error from
+  `Create` or `Delete`, because `Ready` there is `Creating` or `Deleting`. It
+  never stamps a generation read later in the pass.
 - **What leaves it alone.** A governor deferral (also one after `Observe`), a
-  pause, a `Connect` error, an `Observe` error, and every pass that returns before
-  `Observe` (such as an orphan deletion). The value then stays at the last
-  completed pass: behind the generation, never ahead of it.
+  pause, a `Connect` error, an `Observe` error, every pass that returns before
+  `Observe` (such as an orphan deletion), and a pass with `Ready=True` and an
+  out-of-date `Observe` (the resource works, at the old spec), which then runs
+  `Update` (success or error) or fails adding the finalizer. The value stays at
+  the last completed pass: behind the generation, never ahead of it. The next
+  pass, whose `Observe` reports up to date, advances it; after a successful
+  `Update` the pass requeues after the poll interval (default `1m`), so it lags by
+  up to one interval unless a watch event comes sooner.
 - **Opt-in, per kind.** A kind implements the new `resource.GenerationObserver`
-  (`GetObservedGeneration`, `SetObservedGeneration`, delegating to its
-  `ConditionedStatus`) and regenerates its CRD so `status` carries the field.
+  (`GetObservedGeneration`, `SetObservedGeneration`) over an `ObservedGeneration`
+  field it declares in its own status, and regenerates its CRD so `status`
+  carries the field.
   It is not part of `Managed`, so nothing breaks at compile time, and a kind that
   doesn't implement it behaves exactly as before. Without the field in the CRD the
   API server prunes the value: harmless, and no extra write, because every pass
   already ends in one `Status().Update`. `examples/greeting-controller` is the
   reference.
+- **Why the field is the kind's own.** Some kinds already declare
+  `status.observedGeneration` beside the inlined `ConditionedStatus`; a field
+  embedded in `ConditionedStatus` would be shadowed by theirs and never
+  serialized, and the CRD generator would see a duplicate property. So
+  `ConditionedStatus` is unchanged, and the interface is the only contract.
 - **Who reads it.** Krateo's composition rollup reads a child's `Ready=True` as
   stale when `status.observedGeneration` is below `metadata.generation`, and the
   Helm 4 wait in krateo plumbing reads the same top-level field and no

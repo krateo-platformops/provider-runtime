@@ -639,29 +639,51 @@ describes the current spec and not an older one. Krateo's composition rollup and
 the Helm 4 wait in krateo plumbing read it. It is opt-in, per kind; a kind that
 does nothing behaves exactly as before.
 
-1. **Implement `resource.GenerationObserver`** on the managed type, by
-   delegating to the `ConditionedStatus` its status embeds:
+1. **Declare the field in the kind's own status**, at the top level, beside the
+   inlined `ConditionedStatus` (a status that already has such a field, with the
+   same meaning, skips this):
 
    ```go
-   func (g *Greeting) GetObservedGeneration() int64   { return g.Status.GetObservedGeneration() }
-   func (g *Greeting) SetObservedGeneration(n int64)  { g.Status.SetObservedGeneration(n) }
+   type GreetingStatus struct {
+       prv1.ConditionedStatus `json:",inline"`
+       ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+   }
    ```
 
-2. **Regenerate the CRD** so `status` carries `observedGeneration` (integer,
-   format int64). `ConditionedStatus` has the field, so a CRD generated from
-   the type already includes it; a hand-written CRD needs it added (see
+   The field is per kind, not on `ConditionedStatus`, because kinds that already
+   declare it would shadow an embedded one and it would never be serialized.
+
+2. **Implement `resource.GenerationObserver`** on the managed type over it:
+
+   ```go
+   func (g *Greeting) GetObservedGeneration() int64  { return g.Status.ObservedGeneration }
+   func (g *Greeting) SetObservedGeneration(n int64) { g.Status.ObservedGeneration = n }
+   ```
+
+3. **Regenerate the CRD** so `status` carries `observedGeneration` (integer,
+   format int64); a hand-written CRD needs it added (see
    [greeting-controller](../examples/greeting-controller/crd.yaml)). Without
    it the API server prunes the value: harmless, with no extra write (every
    pass already ends in one `Status().Update`), but it never reads back.
 
 When it is written: on every status write of a pass whose external `Observe`
-returned without error, with the generation that pass read at its start,
-including a pass that goes on to fail in `Create`, `Update` or `Delete`. On those
-paths `Ready` is the one `Observe` set for this spec, or, for `Create` and
-`Delete`, the runtime's `Creating` and `Deleting`. When it is not written: a
-deferral (also one after `Observe`), a pause, a `Connect` or `Observe` error, and
-any pass that returns before `Observe`. The value then stays at the last
-completed pass, behind the generation, never ahead.
+returned without error, with the generation that pass read at its start, if
+`Ready`, as it stands at the write, is not `True`, or `Observe` reported the
+resource up to date, or `Ready` is `UpdateWithheldByPolicy` (the runtime's own
+verdict on this spec). The rule: never record a generation beside a `Ready=True`
+that `Observe` itself reported as not matching that generation's spec. So an
+error from `Create` or `Delete` still advances it (`Ready` there is `Creating`
+or `Deleting`), a refusal (`Observe` sets `Ready=False`) advances it whether
+`Update` runs or is withheld, and a create withheld by policy advances it.
+When it is not written: a deferral (also one after `Observe`), a pause, a
+`Connect` or `Observe` error, any pass that returns before `Observe`, and a pass
+with `Ready=True` and an out-of-date `Observe` (the external resource works, at
+the old spec): whether `Update` succeeds or fails, or the finalizer can't be
+added. The value then stays at the last completed pass, behind the generation,
+never ahead, and the next pass, whose `Observe` reports up to date, advances it.
+After a successful `Update` the pass requeues after the poll interval (`1m` by
+default), unless the status write's own watch event brings the next pass sooner,
+so the field lags by up to one poll interval.
 
 ## Runtime switches: annotations on managed resources
 

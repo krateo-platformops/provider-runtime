@@ -45,9 +45,14 @@ type GreetingSpec struct {
 	Message string `json:"message,omitempty"`
 }
 
-// GreetingStatus embeds provider-runtime's conditioned status.
+// GreetingStatus embeds provider-runtime's conditioned status and declares its
+// own observedGeneration, the field resource.GenerationObserver records.
 type GreetingStatus struct {
 	prv1.ConditionedStatus `json:",inline"`
+
+	// ObservedGeneration is the metadata.generation the reconciler last
+	// observed; Ready and Synced describe that generation's spec.
+	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 }
 
 // Greeting is a managed resource: it satisfies resource.Managed by combining
@@ -75,12 +80,12 @@ func (g *Greeting) SetConditions(c ...prv1.Condition) {
 // successful pass observed in status.observedGeneration, which crd.yaml must
 // declare.
 func (g *Greeting) GetObservedGeneration() int64 {
-	return g.Status.GetObservedGeneration()
+	return g.Status.ObservedGeneration
 }
 
 // SetObservedGeneration satisfies resource.GenerationObserver.
 func (g *Greeting) SetObservedGeneration(gen int64) {
-	g.Status.SetObservedGeneration(gen)
+	g.Status.ObservedGeneration = gen
 }
 
 var _ resource.GenerationObserver = &Greeting{}
