@@ -12,7 +12,7 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
-## Unreleased — `docs/ready-reasons.json`: the Ready reasons, as data
+## 2026-12-05 — v1.29.0: `docs/ready-reasons.json`, the Ready reasons as data
 - **What it is.** [`docs/ready-reasons.json`](./ready-reasons.json) lists every
   Ready reason `apis/common/v1/condition.go` constructs: its status and, for a
   status other than `True`, `clearsBy` (`controller`, `outside`, `spec` or
