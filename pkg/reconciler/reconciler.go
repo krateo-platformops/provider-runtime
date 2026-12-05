@@ -1328,7 +1328,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		}
 		return reconcile.Result{}, werr
 	}
-	// Observe answered: from here every status write records the generation this pass read.
+	// Observe answered: from here a status write may record the generation this pass read, under the rule in writeStatus.
 	observed = true
 	upToDate = observation.ResourceUpToDate
 
