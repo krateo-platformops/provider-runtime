@@ -195,7 +195,8 @@ so the two runtimes give every value the same meaning
     "updates are withheld by policy" added to its message. Synced is `True`.
 - **The Ready reasons, as data.** [`docs/ready-reasons.json`](./ready-reasons.json)
   is the machine-readable list of every Ready reason this library writes (reason,
-  status, and, for a status other than `True`, `clearsBy`). Read it at a
+  status, and, for a status other than `True`, `clearsBy`; the file and each row
+  name `provider-runtime` as `writer`). Read it at a
   release tag; a test fails when a Ready constructor and the file disagree.
   `clearsBy` says what ends the state: `controller`, the controller clears it
   on a later pass; `outside`, something other than the object's spec, changed

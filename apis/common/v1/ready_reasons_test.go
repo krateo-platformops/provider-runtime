@@ -75,6 +75,7 @@ func loadReadyReasons(t *testing.T) []readyReasonRow {
 	}
 	var doc struct {
 		SchemaVersion int              `json:"schemaVersion"`
+		Writer        string           `json:"writer"`
 		Reasons       []readyReasonRow `json:"reasons"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -84,6 +85,9 @@ func loadReadyReasons(t *testing.T) []readyReasonRow {
 	}
 	if doc.SchemaVersion != 1 {
 		t.Fatalf("docs/ready-reasons.json: schemaVersion = %d, want 1", doc.SchemaVersion)
+	}
+	if doc.Writer != "provider-runtime" {
+		t.Fatalf("docs/ready-reasons.json: top-level writer = %q, want \"provider-runtime\": this library mirrors no one else's rows", doc.Writer)
 	}
 	return doc.Reasons
 }
