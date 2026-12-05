@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "reasons": [
+    {
+      "reason": "Available",
+      "type": "Ready",
+      "status": "True",
+      "writer": "provider-runtime"
+    },
+    {
+      "reason": "CreateWithheldByPolicy",
+      "type": "Ready",
+      "status": "False",
+      "writer": "provider-runtime",
+      "clearsBy": "outside"
+    },
+    {
+      "reason": "Creating",
+      "type": "Ready",
+      "status": "False",
+      "writer": "provider-runtime",
+      "clearsBy": "controller"
+    },
+    {
+      "reason": "Deleting",
+      "type": "Ready",
+      "status": "False",
+      "writer": "provider-runtime",
+      "clearsBy": "controller"
+    },
+    {
+      "reason": "NotObserved",
+      "type": "Ready",
+      "status": "Unknown",
+      "writer": "provider-runtime",
+      "clearsBy": "controller"
+    },
+    {
+      "reason": "Unavailable",
+      "type": "Ready",
+      "status": "False",
+      "writer": "provider-runtime",
+      "clearsBy": "controller"
+    },
+    {
+      "reason": "UpdateWithheldByPolicy",
+      "type": "Ready",
+      "status": "True",
+      "writer": "provider-runtime"
+    }
+  ]
+}

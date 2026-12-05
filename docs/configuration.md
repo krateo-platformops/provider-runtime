@@ -193,6 +193,15 @@ so the two runtimes give every value the same meaning
     `Ready=True/UpdateWithheldByPolicy` when `Observe` reported it healthy.
     An unhealthy `Ready` keeps the provider's status and reason, with
     "updates are withheld by policy" added to its message. Synced is `True`.
+- **The Ready reasons, as data.** [`docs/ready-reasons.json`](./ready-reasons.json)
+  is the machine-readable list of every Ready reason this library writes (reason,
+  status, and, for a status other than `True`, `clearsBy`). Read it at a
+  release tag; a test fails when a Ready constructor and the file disagree.
+  `clearsBy` says what ends the state: `controller`, the controller clears it
+  on a later pass; `outside`, something other than the object's spec, changed
+  by a person (for example the `krateo.io/management-policy` annotation, or the
+  external resource itself); `spec`, the object's own spec must change;
+  `deliberate`, an owner-chosen resting state.
 - **An annotation that doesn't parse is reported on Synced** (D2), over the
   pass's own outcome: `Synced=False/ManagementPolicyInvalid` first, and else
   `Synced=False/DeletionPolicyInvalid`, on every pass while the deletion
