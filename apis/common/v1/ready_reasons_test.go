@@ -1,0 +1,164 @@
+package v1
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"sort"
+	"testing"
+)
+
+const readyReasonsPath = "../../../docs/ready-reasons.json"
+
+type readyReasonRow struct {
+	Reason   string  `json:"reason"`
+	Type     string  `json:"type"`
+	Status   string  `json:"status"`
+	Writer   string  `json:"writer"`
+	ClearsBy *string `json:"clearsBy"`
+}
+
+// conditionConstructors lists every exported function of condition.go that
+// returns a Condition, called with dummy arguments. Add a new constructor
+// here; TestConditionConstructorTableIsComplete fails until you do.
+var conditionConstructors = map[string]func() Condition{
+	"Available":               func() Condition { return Available() },
+	"CreateWithheldByPolicy":  func() Condition { return CreateWithheldByPolicy("m") },
+	"Creating":                func() Condition { return Creating() },
+	"Deleting":                func() Condition { return Deleting() },
+	"DeletionPolicyInvalid":   func() Condition { return DeletionPolicyInvalid("m") },
+	"ManagementPolicyInvalid": func() Condition { return ManagementPolicyInvalid("m") },
+	"NotObserved":             func() Condition { return NotObserved() },
+	"ReconcileDeferred":       func() Condition { return ReconcileDeferred("m") },
+	"ReconcileError":          func() Condition { return ReconcileError(errors.New("x")) },
+	"ReconcilePaused":         func() Condition { return ReconcilePaused() },
+	"ReconcileSuccess":        func() Condition { return ReconcileSuccess() },
+	"Unavailable":             func() Condition { return Unavailable() },
+	"UpdateWithheldByPolicy":  func() Condition { return UpdateWithheldByPolicy("m") },
+}
+
+// declaredConstructors parses condition.go and returns every exported
+// top-level function whose single result is Condition.
+func declaredConstructors(t *testing.T) []string {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), "condition.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse condition.go: %v", err)
+	}
+	var names []string
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Recv != nil || !fn.Name.IsExported() {
+			continue
+		}
+		res := fn.Type.Results
+		if res == nil || len(res.List) != 1 || len(res.List[0].Names) > 1 {
+			continue
+		}
+		if id, ok := res.List[0].Type.(*ast.Ident); ok && id.Name == "Condition" {
+			names = append(names, fn.Name.Name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+func loadReadyReasons(t *testing.T) []readyReasonRow {
+	t.Helper()
+	raw, err := os.ReadFile(readyReasonsPath)
+	if err != nil {
+		t.Fatalf("read docs/ready-reasons.json: %v", err)
+	}
+	var doc struct {
+		SchemaVersion int              `json:"schemaVersion"`
+		Writer        string           `json:"writer"`
+		Reasons       []readyReasonRow `json:"reasons"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&doc); err != nil {
+		t.Fatalf("decode docs/ready-reasons.json: %v", err)
+	}
+	if doc.SchemaVersion != 1 {
+		t.Fatalf("docs/ready-reasons.json: schemaVersion = %d, want 1", doc.SchemaVersion)
+	}
+	if doc.Writer != "provider-runtime" {
+		t.Fatalf("docs/ready-reasons.json: top-level writer = %q, want \"provider-runtime\": this library mirrors no one else's rows", doc.Writer)
+	}
+	return doc.Reasons
+}
+
+func TestConditionConstructorTableIsComplete(t *testing.T) {
+	declared := map[string]bool{}
+	for _, n := range declaredConstructors(t) {
+		declared[n] = true
+		if _, ok := conditionConstructors[n]; !ok {
+			t.Errorf("condition.go declares %s() but conditionConstructors does not list it: add it to the table in this test and, if it builds a Ready condition, declare its reason in docs/ready-reasons.json", n)
+		}
+	}
+	for n := range conditionConstructors {
+		if !declared[n] {
+			t.Errorf("conditionConstructors lists %s, which condition.go no longer declares: remove it from the table", n)
+		}
+	}
+}
+
+func TestReadyReasonsJSONMatchesConstructors(t *testing.T) {
+	rows := loadReadyReasons(t)
+
+	byReason := map[string]readyReasonRow{}
+	for i, r := range rows {
+		if _, dup := byReason[r.Reason]; dup {
+			t.Errorf("row %d: reason %q is declared twice in docs/ready-reasons.json: keep one row", i, r.Reason)
+		}
+		byReason[r.Reason] = r
+		if r.Type != "Ready" {
+			t.Errorf("row %q: type = %q, want \"Ready\" (Synced reasons are out of scope): remove the row", r.Reason, r.Type)
+		}
+		if r.Writer != "provider-runtime" {
+			t.Errorf("row %q: writer = %q, want \"provider-runtime\"", r.Reason, r.Writer)
+		}
+		switch {
+		case r.Status == "True" && r.ClearsBy != nil:
+			t.Errorf("row %q: status is True, so clearsBy must be absent (found %q)", r.Reason, *r.ClearsBy)
+		case r.Status != "True" && r.ClearsBy == nil:
+			t.Errorf("row %q: status is %s, so clearsBy is required: one of controller, outside, spec, deliberate", r.Reason, r.Status)
+		case r.ClearsBy != nil:
+			switch *r.ClearsBy {
+			case "controller", "outside", "spec", "deliberate":
+			default:
+				t.Errorf("row %q: clearsBy = %q, want one of controller, outside, spec, deliberate", r.Reason, *r.ClearsBy)
+			}
+		}
+	}
+	if !sort.SliceIsSorted(rows, func(i, j int) bool { return rows[i].Reason < rows[j].Reason }) {
+		t.Error("docs/ready-reasons.json: rows are not sorted by reason: sort them")
+	}
+
+	constructed := map[string]string{} // reason -> constructor name
+	for name, build := range conditionConstructors {
+		c := build()
+		if c.Type != TypeReady {
+			continue
+		}
+		reason := string(c.Reason)
+		constructed[reason] = name
+		row, ok := byReason[reason]
+		if !ok {
+			t.Errorf("%s() constructs Ready reason %q, which is not declared: declare it in docs/ready-reasons.json", name, reason)
+			continue
+		}
+		if row.Status != string(c.Status) {
+			t.Errorf("%s() constructs Ready reason %q with status %s, but docs/ready-reasons.json says %s: fix the row", name, reason, c.Status, row.Status)
+		}
+	}
+	for _, r := range rows {
+		if _, ok := constructed[r.Reason]; !ok {
+			t.Errorf("row %q matches no Ready constructor in condition.go: remove the stale row from docs/ready-reasons.json", r.Reason)
+		}
+	}
+}

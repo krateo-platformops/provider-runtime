@@ -12,6 +12,24 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## Unreleased — `docs/ready-reasons.json`: the Ready reasons, as data
+- **What it is.** [`docs/ready-reasons.json`](./ready-reasons.json) lists every
+  Ready reason `apis/common/v1/condition.go` constructs: its status and, for a
+  status other than `True`, `clearsBy` (`controller`, `outside`, `spec` or
+  `deliberate`; see [configuration](./configuration.md#management-policy)). It
+  feeds a cross-repo registry in krateo plumbing that fails when two writers
+  give one reason string different classes. No Go code changed.
+- **A new Ready constructor cannot ship undeclared.** A test in `apis/common/v1`
+  parses `condition.go`, requires every constructor in its table, and checks
+  each Ready reason and status against the file, with no stale, duplicate,
+  unsorted or malformed rows.
+- **`Unavailable` is converging** (`clearsBy: controller`), as the library has
+  always documented it ("not currently available"); decided 2026-12-05.
+  Plumbing's terminal table, which still lists `Unavailable` as terminal, is
+  corrected after the composition controller moves its permanent uses to
+  distinct reasons. Providers that write `Unavailable` for a permanent refusal
+  should move to a reason of their own.
+
 ## 2026-12-02 — v1.28.0: the runtime writes the qualified finalizer name
 - **Step 2 of [#46](https://github.com/krateo-platformops/provider-runtime/issues/46)**
   (the maintainer's decisions of 2026-12-01 and 2026-12-02; the reasoning is
