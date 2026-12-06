@@ -83,6 +83,13 @@ type Acquired struct {
 	// gateErr is why the gate of recorded refs failed (§11.3), in a pass whose
 	// chain was refused: Err joins the two.
 	gateErr error
+
+	// carried are the refs of the record that a pass with an unfollowed hop
+	// kept (§9.1) without meeting them: it neither held nor read them. A1
+	// announces before A2 holds, so an earlier pass may have named one and
+	// ended before it held it. BeforeEstablish reads each, and holds it if it
+	// exists (§6.7).
+	carried []ID
 }
 
 // ErrHolderConflict is a conflict on the holder's own record write (A1). The
@@ -903,7 +910,15 @@ func (p *protocol) acquire(ctx context.Context, obj metav1.Object, refs []Ref) (
 	// The last A1: exactly the chain, and the unheld list with it, in one
 	// patch (§11.3). It writes nothing when neither changed.
 	unheld := lastUnheld()
-	if _, err := p.announce(ctx, obj, exact(), &unheld, &a); err != nil {
+	want := exact()
+	if unfollowed {
+		for _, id := range want {
+			if _, met := seen[id]; !met {
+				a.carried = append(a.carried, id)
+			}
+		}
+	}
+	if _, err := p.announce(ctx, obj, want, &unheld, &a); err != nil {
 		if errors.Is(err, ErrHolderConflict) {
 			return a, err
 		}
@@ -1143,10 +1158,23 @@ func (p *protocol) beforeEstablish(ctx context.Context, obj metav1.Object, a Acq
 	cc := p.detach(ctx)
 	defer cc.stop()
 	liveDisowned := p.liveDisown(ctx)
+	// What it reads: each ref that was Missing, and each ref of the record
+	// that the pass kept without meeting it (§6.7: A1 announces before A2
+	// holds, so a record may name a ref nothing holds).
+	type check struct {
+		Ref     Ref
+		carried bool
+	}
+	var todo []check
 	for _, u := range a.Unheld {
-		if u.Reason != ReasonMissing {
-			continue
+		if u.Reason == ReasonMissing {
+			todo = append(todo, check{Ref: u.Ref})
 		}
+	}
+	for _, id := range a.carried {
+		todo = append(todo, check{Ref: Ref{GroupKind: id.GroupKind(), Namespace: id.Namespace, Name: id.Name}, carried: true})
+	}
+	for _, u := range todo {
 		id := u.Ref.ID()
 		if p.isDisowned(id.GroupKind()) {
 			continue // the switch was set since the pass: no A2 (§7.4)
@@ -1196,7 +1224,7 @@ func (p *protocol) beforeEstablish(ctx context.Context, obj metav1.Object, a Acq
 		if cross && p.enqueueBatch != nil {
 			p.enqueueBatch(id, obj.GetNamespace()) // §11.3 rule 3, as after any A2
 		}
-		if u.Ref.Next != nil {
+		if u.Ref.Next != nil && !u.carried {
 			// It is held now, but what it leads to isn't: establishing now
 			// would leave the end of the chain unprotected. The next pass
 			// follows it (§9.1).
