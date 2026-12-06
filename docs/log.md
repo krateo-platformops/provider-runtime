@@ -95,7 +95,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   argument of a constant `"%s"` format, so a `%` in an event message is no longer
   expanded (a behaviour fix on the event channel).
 
-## 2026-12-05 — v1.30.0: status.observedGeneration, the generation Ready describes
+## 2026-12-06 — v1.30.0: status.observedGeneration, the generation Ready describes
 - **What is written, and when.** `status.observedGeneration` (`int64`, omitted
   when zero), on a kind that implements `resource.GenerationObserver`. The
   reconciler sets it to the `metadata.generation` the pass read at its start, on
