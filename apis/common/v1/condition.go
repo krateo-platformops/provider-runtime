@@ -362,6 +362,49 @@ func DeletionPolicyInvalid(msg string) Condition {
 	}
 }
 
+// ReadyManagementPolicyInvalid returns a Ready=False condition for an object
+// whose krateo.io/management-policy doesn't parse; msg says why. The reconciler
+// writes it, beside the Synced report, only for a kind that implements
+// resource.AnnotationsDigestObserver (since v1.31.0). It clears by editing the
+// annotation, which doesn't bump metadata.generation: readers pair it with
+// status.observedAnnotationsDigest.
+func ReadyManagementPolicyInvalid(msg string) Condition {
+	return Condition{
+		Type:               TypeReady,
+		Status:             metav1.ConditionFalse,
+		LastTransitionTime: metav1.Now(),
+		Reason:             ReasonManagementPolicyInvalid,
+		Message:            msg,
+	}
+}
+
+// ReadyDeletionPolicyInvalid returns a Ready=False condition for an object
+// whose krateo.io/deletion-policy is neither delete nor orphan; msg says why.
+// Written under the same rule as ReadyManagementPolicyInvalid (since v1.31.0).
+func ReadyDeletionPolicyInvalid(msg string) Condition {
+	return Condition{
+		Type:               TypeReady,
+		Status:             metav1.ConditionFalse,
+		LastTransitionTime: metav1.Now(),
+		Reason:             ReasonDeletionPolicyInvalid,
+		Message:            msg,
+	}
+}
+
+// ReadyPaused returns a Ready=Unknown condition for a paused object whose spec
+// changed since its Ready was decided: the pause is that spec's verdict, and
+// Ready can say nothing about it. The reconciler writes it only for a kind that
+// implements resource.AnnotationsDigestObserver, and only when a spec change is
+// pending (since v1.31.0); otherwise a paused pass keeps Ready as it was.
+func ReadyPaused() Condition {
+	return Condition{
+		Type:               TypeReady,
+		Status:             metav1.ConditionUnknown,
+		LastTransitionTime: metav1.Now(),
+		Reason:             ReasonReconcilePaused,
+	}
+}
+
 // ReconcilePaused returns a condition that indicates reconciliation on
 // the managed resource is paused via the pause annotation.
 func ReconcilePaused() Condition {

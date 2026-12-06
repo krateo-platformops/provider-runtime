@@ -30,11 +30,32 @@
       "clearsBy": "controller"
     },
     {
+      "reason": "DeletionPolicyInvalid",
+      "type": "Ready",
+      "status": "False",
+      "writer": "provider-runtime",
+      "clearsBy": "metadata"
+    },
+    {
+      "reason": "ManagementPolicyInvalid",
+      "type": "Ready",
+      "status": "False",
+      "writer": "provider-runtime",
+      "clearsBy": "metadata"
+    },
+    {
       "reason": "NotObserved",
       "type": "Ready",
       "status": "Unknown",
       "writer": "provider-runtime",
       "clearsBy": "controller"
+    },
+    {
+      "reason": "ReconcilePaused",
+      "type": "Ready",
+      "status": "Unknown",
+      "writer": "provider-runtime",
+      "clearsBy": "deliberate"
     },
     {
       "reason": "Unavailable",

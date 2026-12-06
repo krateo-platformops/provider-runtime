@@ -685,6 +685,86 @@ After a successful `Update` the pass requeues after the poll interval (`1m` by
 default), unless the status write's own watch event brings the next pass sooner,
 so the field lags by up to one poll interval.
 
+## Opt in to status.observedAnnotationsDigest
+
+Since v1.31.0 the reconciler can also record, in
+`status.observedAnnotationsDigest`, the digest of the judged annotations the
+`Ready` condition was decided with. An edit of `krateo.io/paused`,
+`krateo.io/management-policy` or another judged annotation doesn't bump
+`metadata.generation`, so `observedGeneration` can't tell a reader that a
+`Ready` postdates it. A reader (the Helm 4 wait in krateo plumbing, Krateo's
+composition rollup) compares the stamp with the digest of the live annotations
+(`conditions.JudgedAnnotationsDigest`, over `conditions.JudgedAnnotations()`,
+both in krateo plumbing): different means the verdict is still to come, absent
+means the rules from before. It is opt-in, per kind, and builds on the opt-in
+above.
+
+1. **Declare the field in the kind's own status**, beside `ObservedGeneration`
+   (never on `ConditionedStatus`, for the shadowing reason above):
+
+   ```go
+   ObservedAnnotationsDigest string `json:"observedAnnotationsDigest,omitempty"`
+   ```
+
+2. **Implement `resource.AnnotationsDigestObserver`**, which embeds
+   `GenerationObserver`: a kind can't opt into one without the other.
+
+   ```go
+   func (g *Greeting) GetObservedAnnotationsDigest() string  { return g.Status.ObservedAnnotationsDigest }
+   func (g *Greeting) SetObservedAnnotationsDigest(d string) { g.Status.ObservedAnnotationsDigest = d }
+   ```
+
+   Make sure the type's `DeepCopyObject` copies both status fields: the cache
+   hands the reconciler a copy.
+
+3. **Regenerate the CRD** so `status` carries `observedAnnotationsDigest`
+   (string); a hand-written CRD needs it added (see
+   [greeting-controller](../examples/greeting-controller/crd.yaml)). Without it
+   the API server prunes the stamp.
+
+4. **OR `reconciler.JudgedAnnotationsChangedPredicate` into the kind's `For`
+   predicate** if it filters annotation-only updates (for example
+   `predicate.GenerationChangedPredicate`):
+   `For(&Greeting{}, builder.WithPredicates(predicate.Or(existing, reconciler.JudgedAnnotationsChangedPredicate)))`.
+   It passes an Update when any judged annotation was added, removed or changed,
+   and filters the rest; without it an edit never reaches the reconciler and the
+   stamp stays stale, so readers wait on it until their timeout.
+
+**What is stamped.** Per status write, by what the write means. The digest is
+stamped when the pass reached a verdict with the annotations in view: `Observe`
+returned without error (also when `Ready` equals the one read, so a re-judged
+`Ready` gets a fresh digest, and also when the pass then defers before `Create`,
+`Update` or `Delete`; `observedGeneration`'s exclusions don't apply to it), a
+paused pass, or a pass that reported an invalid policy. It is computed from the
+object in memory, the one the pass read plus the runtime's own annotation writes
+of that pass, never from a re-fetch. It is cleared (omitted) when `Ready`
+changed without a verdict, such as the `NotObserved` a `Connect` or `Observe`
+error writes. It is left as it is when `Ready` is byte-identical to the one read
+and nothing was judged, such as a governor deferral before `Observe`.
+
+**New `Ready` writes, for a kind that opted in only.** A paused pass whose spec
+changed since `Ready` was decided (`metadata.generation` above
+`GetObservedGeneration`) writes `Ready=Unknown`/`ReconcilePaused` and records
+`observedGeneration` in the same write; with no spec change pending it keeps
+`Ready`. `Synced` stays `ReconcilePaused` either way. A pass whose
+`krateo.io/management-policy` or `krateo.io/deletion-policy` doesn't parse writes
+`Ready=False` with the reason of its `Synced` report (`ManagementPolicyInvalid`,
+`DeletionPolicyInvalid`). The invalid deletion policy fails fast (decided
+2026-12-06): `Ready=False`/`DeletionPolicyInvalid` on every pass, live healthy
+objects included, even though create and update still work. The declared
+deletion behaviour can't be honoured, and the only time a person can fix it
+cheaply is before the delete: at delete time the external resource has already
+been kept. So the verdict is "misconfigured, fix the annotation", and it
+surfaces at install. It also overwrites `Ready=Deleting` on a deleting object,
+which is fine, because a Helm delete waits for the object to disappear, not for
+`Ready`. The runtime retracts its own Ready reasons when their cause is gone
+(unpaused, policy fixed): `Ready` resets to `NotObserved` until `Observe` sets
+it. That applies to every kind, and only `Ready`'s reason is checked. A kind
+that didn't opt in writes exactly what it wrote before. **Before opting a kind in,** make sure every cluster it runs on has a
+Krateo composition controller that classifies `Ready=Unknown`/`ReconcilePaused`
+as healthy and `Ready=False`/`ManagementPolicyInvalid` and `DeletionPolicyInvalid`
+as failed.
+
 ## Runtime switches: annotations on managed resources
 
 Set by users/operators on each managed CR, honored by the reconcile loop
