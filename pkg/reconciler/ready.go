@@ -68,6 +68,25 @@ func markNotObserved(mg resource.Managed, err error) {
 	mg.SetConditions(prv1.NotObserved())
 }
 
+// retractStaleRuntimeReady resets Ready to the NotObserved marker when its
+// reason is one the runtime wrote itself for a cause that is gone: it runs on a
+// pass that is not paused and whose management and deletion policies both
+// parse (the caller has passed the pause check), and the reasons are
+// ReconcilePaused, ManagementPolicyInvalid and DeletionPolicyInvalid. Ready
+// changes without a verdict, so the digest is cleared by writeStatus unless
+// Observe sets Ready.
+func retractStaleRuntimeReady(managed resource.Managed) {
+	switch managed.GetCondition(prv1.TypeReady).Reason {
+	case prv1.ReasonReconcilePaused, prv1.ReasonManagementPolicyInvalid, prv1.ReasonDeletionPolicyInvalid:
+	default:
+		return
+	}
+	if d := meta.ManagementDecision(managed); d.Policy.Invalid != "" || d.DeletionInvalid != "" {
+		return
+	}
+	managed.SetConditions(prv1.NotObserved())
+}
+
 // readyNotSetAfterObserve reports whether a successful Observe left Ready at
 // the NotObserved marker an earlier failure set, which breaks the Ready
 // contract.

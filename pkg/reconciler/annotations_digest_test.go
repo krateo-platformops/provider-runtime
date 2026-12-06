@@ -95,6 +95,10 @@ type digWorld struct {
 	ready       prv1.Condition
 	stamp       string
 	persisted   client.Object
+	// deleting gives the object a deletionTimestamp; removeErr fails the
+	// finalizer's removal.
+	deleting  bool
+	removeErr error
 }
 
 func newDigWorld(kind digKind, anns map[string]string) *digWorld {
@@ -121,6 +125,10 @@ func (w *digWorld) client() *test.MockClient {
 				anns[k] = v
 			}
 			om := metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace, UID: types.UID("uid-" + key.Name), Generation: w.generation, Annotations: anns}
+			if w.deleting {
+				ts := metav1.NewTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+				om.DeletionTimestamp = &ts
+			}
 			switch o := obj.(type) {
 			case *digManaged:
 				o.ObjectMeta = om
@@ -204,7 +212,7 @@ func (w *digWorld) run(t *testing.T, s genScript) error {
 		WithExternalConnecter(conn),
 		WithFinalizer(resource.FinalizerFns{
 			AddFinalizerFn:    func(context.Context, resource.Object) error { return s.finalizerErr },
-			RemoveFinalizerFn: func(context.Context, resource.Object) error { return nil },
+			RemoveFinalizerFn: func(context.Context, resource.Object) error { return w.removeErr },
 		}),
 	}, s.opts...)...)
 	_, err := r.Reconcile(context.Background(), request("obj"))
@@ -548,5 +556,185 @@ func TestAnnotationsDigestRejudgedAfterAnEdit(t *testing.T) {
 	}
 	if stamps["before"] == stamps["after"] || stamps["before"] == "" || stamps["after"] == "" {
 		t.Fatalf("stamps %v: want two different, non-empty digests for two annotation sets under the same Ready", stamps)
+	}
+}
+
+// The runtime retracts its own Ready reasons when their cause is gone: a pass
+// that is not paused, under valid policies, resets a stored Ready of
+// ReconcilePaused, ManagementPolicyInvalid or DeletionPolicyInvalid to the
+// NotObserved marker, so the Ready contract applies unchanged: Observe sets
+// Ready, or the ReadyNotSetAfterObserve event fires. Never the stale reason
+// next to a fresh stamp.
+func TestRuntimeReadyReasonsAreRetracted(t *testing.T) {
+	stale := map[string]prv1.Condition{
+		"DeletionPolicyInvalid":   prv1.ReadyDeletionPolicyInvalid("m"),
+		"ManagementPolicyInvalid": prv1.ReadyManagementPolicyInvalid("m"),
+		// A pause with a spec change pending: observedGeneration was recorded (5 = generation).
+		"ReconcilePaused": prv1.ReadyPaused(),
+	}
+	for name, staleReady := range stale {
+		for _, kind := range []digKind{digOpted, digGenOnly, digPlain} {
+			prefix := name + "/" + kind.String()
+			t.Run(prefix+"/provider sets Ready", func(t *testing.T) {
+				w := newDigWorld(kind, map[string]string{keyAnnotation: "k"})
+				w.ready, w.observedGen = staleReady, genRead
+				ev := &eventCapture{}
+				if err := w.run(t, genScript{observe: observeAs(readyAtThisSpec, true, true), opts: []ReconcilerOption{WithRecorder(ev)}}); err != nil {
+					t.Fatal(err)
+				}
+				got := w.stored()
+				if !got.ready.Equal(readyAtThisSpec) {
+					t.Errorf("Ready = %s/%s, want the provider's", got.ready.Status, got.ready.Reason)
+				}
+				if kind == digOpted {
+					if want := digestOf(got.anns); got.stamp != want {
+						t.Errorf("stamp = %q, want fresh %q", got.stamp, want)
+					}
+				}
+			})
+			t.Run(prefix+"/provider leaves Ready unset", func(t *testing.T) {
+				w := newDigWorld(kind, map[string]string{keyAnnotation: "k"})
+				w.ready, w.observedGen = staleReady, genRead
+				ev := &eventCapture{}
+				silent := func(resource.Managed) (ExternalObservation, error) {
+					return ExternalObservation{ResourceExists: true, ResourceUpToDate: true}, nil
+				}
+				if err := w.run(t, genScript{observe: silent, opts: []ReconcilerOption{WithRecorder(ev)}}); err != nil {
+					t.Fatal(err)
+				}
+				got := w.stored()
+				if got.ready.Reason != prv1.ReasonNotObserved || got.ready.Status != metav1.ConditionUnknown {
+					t.Errorf("Ready = %s/%s, want Unknown/NotObserved, never the stale %s", got.ready.Status, got.ready.Reason, name)
+				}
+				if len(ev.withReason(ReasonReadyNotSetAfterObserve)) != 1 {
+					t.Errorf("events %v, want exactly one ReadyNotSetAfterObserve", ev.events)
+				}
+			})
+		}
+	}
+
+	// An ordinary Ready on a kind that never opted in is untouched, whatever the provider does.
+	for _, kind := range []digKind{digGenOnly, digPlain} {
+		t.Run("ordinary Ready/"+kind.String(), func(t *testing.T) {
+			w := newDigWorld(kind, nil)
+			silent := func(resource.Managed) (ExternalObservation, error) {
+				return ExternalObservation{ResourceExists: true, ResourceUpToDate: true}, nil
+			}
+			if err := w.run(t, genScript{observe: silent}); err != nil {
+				t.Fatal(err)
+			}
+			assertConditions(t, w.stored().conditions, []prv1.Condition{
+				{Type: prv1.TypeReady, Status: metav1.ConditionTrue, Reason: "ObservedAtThisSpec", Message: "observed at the pass's spec"},
+				{Type: prv1.TypeSynced, Status: metav1.ConditionTrue, Reason: prv1.ReasonReconcileSuccess},
+			})
+		})
+	}
+
+	// Still invalid, still paused: not retracted.
+	t.Run("cause still present", func(t *testing.T) {
+		w := newDigWorld(digOpted, map[string]string{meta.AnnotationKeyDeletionPolicy: "orphaned"})
+		w.ready = prv1.ReadyDeletionPolicyInvalid("m")
+		if err := w.run(t, genScript{observe: observeAs(readyAtThisSpec, true, true)}); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.stored(); got.ready.Reason != prv1.ReasonDeletionPolicyInvalid {
+			t.Errorf("Ready reason = %s, want DeletionPolicyInvalid while the policy is still invalid", got.ready.Reason)
+		}
+	})
+
+	// The reset is a Ready that changed without a verdict: a pre-Observe deferral after it clears the stamp.
+	t.Run("reset then a pre-Observe deferral clears the digest", func(t *testing.T) {
+		g := newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: 2})
+		g.Observe(context.Background(), ratelimit.Signal{Key: "k", Throttled: true, RetryAfter: time.Minute})
+		w := newDigWorld(digOpted, map[string]string{keyAnnotation: "k"})
+		w.ready = prv1.ReadyDeletionPolicyInvalid("m")
+		conn := &keyedConnector{key: func(resource.Managed) (string, error) { return "k", nil },
+			connect: func(context.Context, resource.Managed) (ExternalClient, error) {
+				return &ExternalClientFns{ObserveFn: func(_ context.Context, mg resource.Managed) (ExternalObservation, error) {
+					return observeAs(readyAtThisSpec, true, true)(mg)
+				}}, nil
+			}}
+		if err := w.run(t, genScript{connector: conn, opts: []ReconcilerOption{WithRateLimitGovernor(g), WithAPIReader(w.client())}}); err != nil {
+			t.Fatal(err)
+		}
+		got := w.stored()
+		if !got.wrote {
+			t.Fatal("the deferral wrote no status")
+		}
+		if got.stamp != "" {
+			t.Errorf("stamp = %q, want it cleared: Ready was reset without a verdict", got.stamp)
+		}
+		if got.ready.Reason != prv1.ReasonNotObserved {
+			t.Errorf("Ready reason = %s, want NotObserved", got.ready.Reason)
+		}
+	})
+}
+
+// TestAnnotationsDigestPolicyInvalidOnADeletingObject pins the decided
+// behaviour (2026-12-06): for an opted kind an invalid policy makes
+// Ready=False/<reason> also over the Ready=Deleting of a deleting object. The
+// declared deletion behaviour can't be honoured, so the verdict is
+// "misconfigured"; a Helm delete waits for the object to go away, not for Ready.
+//
+// A deleting object under an invalid policy keeps the external resource (the
+// policy parses to observe only, an unrecognised deletion policy keeps it), so
+// the pass takes the early finalizer removal, before Connect and Observe, and
+// writes no status when the removal works: there is no Ready to overwrite.
+// The overwrite happens when the removal fails: that pass writes
+// Ready=Deleting and Synced=ReconcileError, and the invalid-policy report is
+// the last thing set before the write.
+func TestAnnotationsDigestPolicyInvalidOnADeletingObject(t *testing.T) {
+	cases := []struct {
+		name   string
+		anns   map[string]string
+		reason prv1.ConditionReason
+	}{
+		{"unrecognised deletion policy", map[string]string{meta.AnnotationKeyDeletionPolicy: "orphaned"}, prv1.ReasonDeletionPolicyInvalid},
+		{"unrecognised management policy", map[string]string{meta.AnnotationKeyManagementPolicy: "observe-create"}, prv1.ReasonManagementPolicyInvalid},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name+"/finalizer removal fails/opted", func(t *testing.T) {
+			w := newDigWorld(digOpted, tc.anns)
+			w.deleting, w.removeErr = true, errGen
+			if err := w.run(t, genScript{}); err == nil {
+				t.Fatal("want the finalizer error")
+			}
+			got := w.stored()
+			if !got.wrote {
+				t.Fatal("no status written")
+			}
+			if got.ready.Status != metav1.ConditionFalse || got.ready.Reason != tc.reason {
+				t.Errorf("Ready = %s/%s, want False/%s (not Deleting)", got.ready.Status, got.ready.Reason, tc.reason)
+			}
+			if want := digestOf(got.anns); got.stamp != want {
+				t.Errorf("stamp = %q, want %q", got.stamp, want)
+			}
+		})
+		for _, kind := range []digKind{digGenOnly, digPlain} {
+			t.Run(tc.name+"/finalizer removal fails/"+kind.String(), func(t *testing.T) {
+				w := newDigWorld(kind, tc.anns)
+				w.deleting, w.removeErr = true, errGen
+				if err := w.run(t, genScript{}); err == nil {
+					t.Fatal("want the finalizer error")
+				}
+				got := w.stored()
+				if got.ready.Reason != prv1.ReasonDeleting {
+					t.Errorf("Ready reason = %s, want Deleting as before", got.ready.Reason)
+				}
+				if got.sync.Reason != tc.reason {
+					t.Errorf("Synced reason = %s, want %s", got.sync.Reason, tc.reason)
+				}
+			})
+		}
+		t.Run(tc.name+"/finalizer removal works: no status write, nothing to overwrite", func(t *testing.T) {
+			w := newDigWorld(digOpted, tc.anns)
+			w.deleting = true
+			if err := w.run(t, genScript{}); err != nil {
+				t.Fatal(err)
+			}
+			if got := w.stored(); got.wrote {
+				t.Errorf("the pass wrote a status (Ready %s/%s), want none: the early removal ends it", got.ready.Status, got.ready.Reason)
+			}
+		})
 	}
 }

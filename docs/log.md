@@ -64,6 +64,18 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   Both reasons clear by a metadata edit, a new `clearsBy: "metadata"` in
   [`docs/ready-reasons.json`](./ready-reasons.json), which gains the three Ready
   rows (`ReconcilePaused` is `deliberate`).
+- **The runtime retracts its own Ready reasons when their cause is gone
+  (unpaused, policy fixed): `Ready` resets to `NotObserved` until `Observe` sets
+  it.** At the start of a pass that is not paused, under valid management and
+  deletion policies, a stored `Ready` whose reason is `ReconcilePaused`,
+  `ManagementPolicyInvalid` or `DeletionPolicyInvalid` is reset to the
+  `NotObserved` marker, so the Ready contract applies unchanged (`Observe` sets
+  it, or the `ReadyNotSetAfterObserve` event fires) and a provider path that
+  sets nothing can't leave a stale reason beside a fresh stamp. It applies to
+  every kind (one that opted in earlier may still carry one; others never get
+  these reasons, so nothing changes for them), checks only `Ready`'s reason, and
+  clears the digest unless `Observe` sets `Ready` (a `Ready` that changed
+  without a verdict).
 - **Roll gate.** Before opting a kind in, make sure every cluster it runs on has
   a Krateo composition controller that classifies `Ready=Unknown`/`ReconcilePaused`
   as healthy and `Ready=False`/`ManagementPolicyInvalid` and `DeletionPolicyInvalid`

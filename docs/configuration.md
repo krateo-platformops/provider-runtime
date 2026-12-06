@@ -757,7 +757,10 @@ cheaply is before the delete: at delete time the external resource has already
 been kept. So the verdict is "misconfigured, fix the annotation", and it
 surfaces at install. It also overwrites `Ready=Deleting` on a deleting object,
 which is fine, because a Helm delete waits for the object to disappear, not for
-`Ready`. A kind that didn't opt in writes exactly what it wrote before. **Before opting a kind in,** make sure every cluster it runs on has a
+`Ready`. The runtime retracts its own Ready reasons when their cause is gone
+(unpaused, policy fixed): `Ready` resets to `NotObserved` until `Observe` sets
+it. That applies to every kind, and only `Ready`'s reason is checked. A kind
+that didn't opt in writes exactly what it wrote before. **Before opting a kind in,** make sure every cluster it runs on has a
 Krateo composition controller that classifies `Ready=Unknown`/`ReconcilePaused`
 as healthy and `Ready=False`/`ManagementPolicyInvalid` and `DeletionPolicyInvalid`
 as failed.

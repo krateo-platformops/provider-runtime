@@ -1177,6 +1177,14 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		return reconcile.Result{}, nil
 	}
 
+	// The runtime retracts its own Ready reasons when their cause is gone (unpaused, policy
+	// fixed): Ready resets to the NotObserved marker until Observe sets it, so the contract
+	// above applies unchanged, and a provider path that doesn't set Ready can't leave a stale
+	// ReconcilePaused or *PolicyInvalid next to a fresh stamp (a false red, or a false green).
+	// Only Ready's reason is checked: Synced uses the same strings legitimately. For every
+	// kind: one that opted in earlier may still carry one, and others never get them.
+	retractStaleRuntimeReady(managed)
+
 	// If managed resource has a deletion timestamp and and a deletion policy of
 	// Orphan, we do not need to observe the external resource before attempting
 	// to remove finalizer.
