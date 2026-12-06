@@ -760,10 +760,12 @@ which is fine, because a Helm delete waits for the object to disappear, not for
 `Ready`. The runtime retracts its own Ready reasons when their cause is gone
 (unpaused, policy fixed): `Ready` resets to `NotObserved` until `Observe` sets
 it. That applies to every kind, and only `Ready`'s reason is checked. A kind
-that didn't opt in writes exactly what it wrote before. **Before opting a kind in,** make sure every cluster it runs on has a
-Krateo composition controller that classifies `Ready=Unknown`/`ReconcilePaused`
-as healthy and `Ready=False`/`ManagementPolicyInvalid` and `DeletionPolicyInvalid`
-as failed.
+that didn't opt in writes exactly what it wrote before.
+
+**Before opting a kind in,** make sure every cluster it runs on has a Krateo
+composition controller that classifies `Ready=Unknown`/`ReconcilePaused` as
+healthy and `Ready=False`/`ManagementPolicyInvalid` and `DeletionPolicyInvalid`
+as failed: core-provider 2.13.162 or later.
 
 ## Runtime switches: annotations on managed resources
 

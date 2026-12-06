@@ -119,8 +119,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 - **Roll gate.** Before opting a kind in, make sure every cluster it runs on has
   a Krateo composition controller that classifies `Ready=Unknown`/`ReconcilePaused`
   as healthy and `Ready=False`/`ManagementPolicyInvalid` and `DeletionPolicyInvalid`
-  as failed (core-provider's release carrying them; the exact version will be
-  named when it is tagged).
+  as failed (the controller must be core-provider 2.13.162 or later).
 - **`reconciler.JudgedAnnotationsChangedPredicate`.** An Update event passes when
   any key of `conditions.JudgedAnnotations()` differs between the old and the new
   object (added, removed, or its value changed), and is filtered otherwise;
