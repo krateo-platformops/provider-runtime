@@ -12,6 +12,69 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-06 — v1.31.0: status.observedAnnotationsDigest, the annotations Ready was decided with
+- **What is written, and when.** `status.observedAnnotationsDigest`, on a kind
+  that implements `resource.AnnotationsDigestObserver`: the digest
+  (`conditions.JudgedAnnotationsDigest` in krateo plumbing, over its closed list
+  of judged annotations: `krateo.io/paused`, `krateo.io/management-policy`, and
+  the rest) of the annotations the pass judged. An annotation edit doesn't bump
+  `metadata.generation`, so `observedGeneration` can't tell a reader that a
+  `Ready` postdates it; a reader compares the stamp with the digest of the live
+  annotations, a different one means the verdict is still to come, and an absent
+  one means the readers' rules from before. It is written in `writeStatus` only,
+  per write, in three cases by what the write means:
+
+  | The write is of a pass that | The field |
+  |---|---|
+  | reached a verdict with the annotations in view: `Observe` returned without error (also when `Ready` equals the one read, and also when the pass then defers before `Create`, `Update` or `Delete`: a spec change doesn't hold the stamp back, unlike `observedGeneration`), a paused pass, or a pass that reported an invalid policy | **stamped**: the digest of the object in memory, the one the pass read plus the runtime's own annotation writes of that pass, never a re-fetched one |
+  | changed `Ready` without a verdict (the `NotObserved` a `Connect` or `Observe` error writes) | **cleared** (omitted): the stored stamp would describe a `Ready` that is gone |
+  | left `Ready` byte-identical to the one read and judged nothing (a governor deferral before `Observe`) | **left as it is**: the stored stamp describes exactly that `Ready` |
+
+  The condition helpers stay blind to it; only `writeStatus` touches the field.
+- **Opt-in, per kind.** `resource.AnnotationsDigestObserver` embeds
+  `GenerationObserver`, on purpose: a kind can't opt into one without the other.
+  The kind declares `ObservedAnnotationsDigest string
+  `json:"observedAnnotationsDigest,omitempty"`` in its own status, never on
+  `ConditionedStatus` (the shadowing reason in the v1.30.0 entry), and its CRD
+  carries `status.observedAnnotationsDigest` (string): without it the API server
+  prunes the stamp. A kind that doesn't implement it writes exactly the
+  conditions it wrote before, so this version bump alone changes nothing.
+  `examples/greeting-controller` is the reference. Its `DeepCopyObject` now copies
+  the status's own fields too: it dropped `observedGeneration`, which the paused
+  rule below would have read as a spec change pending on every pass.
+- **New Ready writes, for opted kinds only (channel: the `Ready` condition).**
+  A paused pass with a spec change pending (`metadata.generation` above
+  `GetObservedGeneration`) writes `Ready=Unknown`/`ReconcilePaused` (new
+  `prv1.ReadyPaused()`) and records `observedGeneration` in the same write, the
+  pause being that spec's verdict; with none pending it keeps `Ready`. `Synced`
+  stays `ReconcilePaused`. A pass whose `krateo.io/management-policy` or
+  `krateo.io/deletion-policy` doesn't parse writes `Ready=False` with the reason
+  of its `Synced` report, `ManagementPolicyInvalid` or `DeletionPolicyInvalid`
+  (new `prv1.ReadyManagementPolicyInvalid(msg)` and `ReadyDeletionPolicyInvalid(msg)`),
+  on every path that reports it (the report is made in `writeStatus` for any pass
+  whose `Synced` is `ReconcileSuccess` or `ReconcileError`), and stamps. Both
+  reasons clear by a metadata edit, a new `clearsBy: "metadata"` in
+  [`docs/ready-reasons.json`](./ready-reasons.json), which gains the three Ready
+  rows (`ReconcilePaused` is `deliberate`).
+- **Roll gate.** Before opting a kind in, make sure every cluster it runs on has
+  a Krateo composition controller that classifies `Ready=Unknown`/`ReconcilePaused`
+  as healthy and `Ready=False`/`ManagementPolicyInvalid` and `DeletionPolicyInvalid`
+  as failed (core-provider's release carrying them; the exact version will be
+  named when it is tagged).
+- **`reconciler.JudgedAnnotationsChangedPredicate`.** An Update event passes when
+  any key of `conditions.JudgedAnnotations()` differs between the old and the new
+  object (added, removed, or its value changed), and is filtered otherwise;
+  Create, Delete and Generic pass. A consumer ORs it with its own `For` predicate
+  (`predicate.Or(existing, reconciler.JudgedAnnotationsChangedPredicate)`), so a
+  kind whose predicate drops annotation-only updates still re-judges, and
+  re-stamps, after an edit.
+- **plumbing pin: v1.102.0 to v1.130.0.** Of what this library imports
+  (`managementpolicy`, `kubeutil/event`, `tracecontext`, `env`), `tracecontext`
+  and `env` are unchanged; `managementpolicy` only gains constants and doc
+  comments; `kubeutil/event`'s `APIRecorder.Event` now passes the message as an
+  argument of a constant `"%s"` format, so a `%` in an event message is no longer
+  expanded (a behaviour fix on the event channel).
+
 ## 2026-12-05 — v1.30.0: status.observedGeneration, the generation Ready describes
 - **What is written, and when.** `status.observedGeneration` (`int64`, omitted
   when zero), on a kind that implements `resource.GenerationObserver`. The

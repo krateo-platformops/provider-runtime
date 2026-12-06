@@ -68,6 +68,59 @@ type GenerationObserver interface {
 	SetObservedGeneration(int64)
 }
 
+// An AnnotationsDigestObserver records in status.observedAnnotationsDigest the
+// digest of the judged annotations (plumbing's conditions.JudgedAnnotations) its
+// Ready condition was decided with, since v1.31.0. Annotation edits don't bump
+// metadata.generation, so observedGeneration can't tell a reader that a Ready
+// verdict postdates, say, a krateo.io/paused or krateo.io/management-policy
+// edit; a reader compares this field with the digest of the live annotations,
+// and a different one means the verdict is still to come. An absent field means
+// the readers' rules from before.
+//
+// It is opt-in. It embeds GenerationObserver on purpose: a paused pass writes
+// Ready=Unknown/ReconcilePaused together with observedGeneration, so a kind
+// can't opt into one without the other.
+//
+// The reconciler stamps it in writeStatus, from the annotations of the object
+// the pass read (plus the runtime's own annotation writes of that pass), never
+// from a re-fetch:
+//
+//   - STAMP on every write of a pass that reached a verdict with the annotations
+//     in view: Observe returned without error (also when the pass then defers
+//     before Create, Update or Delete: unlike observedGeneration, a spec change
+//     doesn't hold the stamp back), a paused pass, or a pass that reported an
+//     invalid management or deletion policy;
+//   - CLEAR it (set it to "") when Ready changed in the pass without any
+//     verdict, such as the NotObserved a Connect or Observe error writes: the
+//     stored stamp would describe a Ready that is gone;
+//   - LEAVE it when Ready is byte-identical to the one the pass read and nothing
+//     was judged (a governor deferral before Observe): the stored stamp still
+//     describes exactly that Ready.
+//
+// For a kind that implements it, and only for it, the reconciler also writes two
+// new Ready forms, on the Ready condition: a paused pass with a spec change
+// pending (metadata.generation above GetObservedGeneration) writes
+// Ready=Unknown/ReconcilePaused and records observedGeneration in the same
+// write; a pass whose krateo.io/management-policy or krateo.io/deletion-policy
+// doesn't parse writes Ready=False with the same reason as its Synced report
+// (ManagementPolicyInvalid, DeletionPolicyInvalid). Before opting a kind in,
+// make sure the readers of its Ready (the composition controller of every
+// cluster it runs on) classify them: Ready=Unknown/ReconcilePaused as healthy,
+// the two Ready=False reasons as failed.
+//
+// The field is the kind's own: it declares a string ObservedAnnotationsDigest
+// with the JSON tag "observedAnnotationsDigest,omitempty" at the top level of
+// its status, never in ConditionedStatus (see GenerationObserver), and the
+// kind's CRD must carry status.observedAnnotationsDigest, or the API server
+// prunes the stamp. A kind whose For predicate drops annotation-only updates
+// ORs reconciler.JudgedAnnotationsChangedPredicate into it, so an edit of a
+// judged annotation still gets re-judged.
+type AnnotationsDigestObserver interface {
+	GenerationObserver
+	GetObservedAnnotationsDigest() string
+	SetObservedAnnotationsDigest(string)
+}
+
 // A Finalizer manages the finalizers on the resource.
 type Finalizer interface {
 	AddFinalizer(ctx context.Context, obj Object) error

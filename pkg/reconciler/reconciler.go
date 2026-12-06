@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/krateo-platformops/plumbing/conditions"
 	"github.com/krateo-platformops/plumbing/kubeutil/event"
 	"github.com/krateo-platformops/plumbing/managementpolicy"
 	"go.opentelemetry.io/otel/trace"
@@ -1088,17 +1089,43 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	// about this spec: the owner chose not to apply it). Otherwise (Ready=True, Observe said
 	// out of date, and the pass then ran Update, failed to add the finalizer, and so on) it
 	// stays behind, never ahead, and the next pass, whose Observe reports up to date, advances it.
+	//
+	// A kind that implements resource.AnnotationsDigestObserver also gets
+	// status.observedAnnotationsDigest, the digest of the judged annotations, and
+	// it is stamped here and nowhere else. judged says the pass reached a verdict
+	// with the annotations in view: Observe returned without error (a later
+	// deferral doesn't undo it, and the spec-staleness exclusions above don't
+	// apply to it), or the pass is paused. A pass that reported an invalid policy
+	// is judged by that report. Per write: judged, stamp the digest of the
+	// in-memory object (the one the pass read, with the runtime's own annotation
+	// writes of the pass), never a re-fetched one; else if Ready differs from the
+	// one the pass read, clear it, since the stored stamp describes a Ready that
+	// is gone; else leave it, since the stored stamp describes exactly this Ready.
+	// The condition helpers stay blind to it.
 	generation := managed.GetGeneration()
 	observed := false
 	upToDate := false
+	judged := false
 	writeStatus := func(passErr error) error {
+		policyInvalid := policySynced(managed, start)
+		digestKind, digestOpted := managed.(resource.AnnotationsDigestObserver)
+		if digestOpted && policyInvalid {
+			policyReady(managed, start)
+		}
 		ready := managed.GetCondition(prv1.TypeReady)
 		if observed && (ready.Status != metav1.ConditionTrue || upToDate || ready.Reason == prv1.ReasonUpdateWithheldByPolicy) {
 			if g, ok := managed.(resource.GenerationObserver); ok {
 				g.SetObservedGeneration(generation)
 			}
 		}
-		policySynced(managed, start)
+		if digestOpted {
+			switch {
+			case judged || policyInvalid:
+				digestKind.SetObservedAnnotationsDigest(conditions.JudgedAnnotationsDigest(managed.GetAnnotations()))
+			case !ready.Equal(start.ready):
+				digestKind.SetObservedAnnotationsDigest("")
+			}
+		}
 		refusedSynced(managed, start, cup.refused)
 		started := time.Now()
 		err := r.client.Status().Update(ctx, managed)
@@ -1130,6 +1157,18 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		log.Debug("Reconciliation is paused via the pause annotation", "annotation", meta.AnnotationKeyReconciliationPaused, "value", "true")
 		record.Event(managed, event.Normal(reasonReconciliationPaused, actionProcessEvent, "Reconciliation is paused via the pause annotation"))
 		managed.SetConditions(prv1.ReconcilePaused())
+		// A kind that opted into the annotations digest is judged here: the pause is the verdict
+		// for these annotations. With a spec change pending (the generation is past the one
+		// Ready was observed at) the stored Ready describes an older spec, so the pause says so:
+		// Ready=Unknown/ReconcilePaused with the generation recorded in the same write. Without
+		// one, Ready is kept as it is. Any other kind writes what it always did.
+		if dk, ok := managed.(resource.AnnotationsDigestObserver); ok {
+			judged = true
+			if generation > dk.GetObservedGeneration() {
+				managed.SetConditions(start.keep(prv1.ReadyPaused()))
+				dk.SetObservedGeneration(generation)
+			}
+		}
 		// if the pause annotation is removed, we will have a chance to reconcile again and resume
 		// and if status update fails, we will reconcile again to retry to update the status
 		if err := writeStatus(nil); err != nil {
@@ -1331,6 +1370,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	// Observe answered: from here a status write may record the generation this pass read, under the rule in writeStatus.
 	observed = true
 	upToDate = observation.ResourceUpToDate
+	judged = true
 
 	// A successful Observe must set Ready. If it is still the NotObserved marker an earlier
 	// failure left, this path of the provider's Observe never sets it. The runtime cannot

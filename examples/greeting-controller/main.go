@@ -25,6 +25,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	"github.com/krateo-platformops/plumbing/env"
 
@@ -53,6 +55,10 @@ type GreetingStatus struct {
 	// ObservedGeneration is the metadata.generation the reconciler last
 	// observed; Ready and Synced describe that generation's spec.
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+
+	// ObservedAnnotationsDigest is the digest of the judged annotations the
+	// Ready condition was decided with (resource.AnnotationsDigestObserver).
+	ObservedAnnotationsDigest string `json:"observedAnnotationsDigest,omitempty"`
 }
 
 // Greeting is a managed resource: it satisfies resource.Managed by combining
@@ -90,13 +96,32 @@ func (g *Greeting) SetObservedGeneration(gen int64) {
 
 var _ resource.GenerationObserver = &Greeting{}
 
-// DeepCopyObject satisfies runtime.Object.
+// GetObservedAnnotationsDigest satisfies resource.AnnotationsDigestObserver.
+// Implementing it, with GenerationObserver above, is the opt-in: the reconciler
+// then stamps status.observedAnnotationsDigest with the digest of the judged
+// annotations its Ready was decided with, which crd.yaml must declare.
+func (g *Greeting) GetObservedAnnotationsDigest() string {
+	return g.Status.ObservedAnnotationsDigest
+}
+
+// SetObservedAnnotationsDigest satisfies resource.AnnotationsDigestObserver.
+func (g *Greeting) SetObservedAnnotationsDigest(d string) {
+	g.Status.ObservedAnnotationsDigest = d
+}
+
+var _ resource.AnnotationsDigestObserver = &Greeting{}
+
+// DeepCopyObject satisfies runtime.Object. It copies the status's own fields
+// too: the cache hands the reconciler a copy, and a copy that lost
+// observedGeneration would read as a spec change pending on every paused pass.
 func (g *Greeting) DeepCopyObject() runtime.Object {
 	out := &Greeting{TypeMeta: g.TypeMeta, Spec: g.Spec}
 	g.DeepCopyInto(&out.ObjectMeta)
 	if cs := g.Status.DeepCopy(); cs != nil {
 		out.Status.ConditionedStatus = *cs
 	}
+	out.Status.ObservedGeneration = g.Status.ObservedGeneration
+	out.Status.ObservedAnnotationsDigest = g.Status.ObservedAnnotationsDigest
 	return out
 }
 
@@ -268,7 +293,10 @@ func main() {
 
 	if err := ctrl.NewControllerManagedBy(mgr).
 		Named("greeting").
-		For(&Greeting{}).
+		// Spec changes only, plus an edit of a judged annotation. That edit
+		// doesn't bump the generation, so the predicate is ORed in: the pass it
+		// triggers re-stamps status.observedAnnotationsDigest.
+		For(&Greeting{}, builder.WithPredicates(predicate.Or(predicate.GenerationChangedPredicate{}, reconciler.JudgedAnnotationsChangedPredicate))).
 		WithOptions(o.ForControllerRuntime()).
 		Complete(r); err != nil {
 		log.Error(err, "unable to create controller")

@@ -16,7 +16,10 @@ demonstrating everything a real Krateo provider wires up:
 - a **Managed type** (`Greeting`) embedding `apis/common/v1.ConditionedStatus`
   and satisfying `resource.Managed`, plus `resource.GenerationObserver` (opt-in:
   the reconciler records the generation it observed in
-  `status.observedGeneration`, and `crd.yaml` declares the field);
+  `status.observedGeneration`, and `crd.yaml` declares the field), and
+  `resource.AnnotationsDigestObserver` (opt-in: the same for
+  `status.observedAnnotationsDigest`, with
+  `reconciler.JudgedAnnotationsChangedPredicate` in the `For` predicate);
 - an **`ExternalConnecter` / `ExternalClient`** pair implementing
   Observe / Create / Update / Delete against the external system;
 - **`reconciler.NewReconciler`** with functional options

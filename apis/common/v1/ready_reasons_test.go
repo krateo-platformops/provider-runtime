@@ -26,19 +26,22 @@ type readyReasonRow struct {
 // returns a Condition, called with dummy arguments. Add a new constructor
 // here; TestConditionConstructorTableIsComplete fails until you do.
 var conditionConstructors = map[string]func() Condition{
-	"Available":               func() Condition { return Available() },
-	"CreateWithheldByPolicy":  func() Condition { return CreateWithheldByPolicy("m") },
-	"Creating":                func() Condition { return Creating() },
-	"Deleting":                func() Condition { return Deleting() },
-	"DeletionPolicyInvalid":   func() Condition { return DeletionPolicyInvalid("m") },
-	"ManagementPolicyInvalid": func() Condition { return ManagementPolicyInvalid("m") },
-	"NotObserved":             func() Condition { return NotObserved() },
-	"ReconcileDeferred":       func() Condition { return ReconcileDeferred("m") },
-	"ReconcileError":          func() Condition { return ReconcileError(errors.New("x")) },
-	"ReconcilePaused":         func() Condition { return ReconcilePaused() },
-	"ReconcileSuccess":        func() Condition { return ReconcileSuccess() },
-	"Unavailable":             func() Condition { return Unavailable() },
-	"UpdateWithheldByPolicy":  func() Condition { return UpdateWithheldByPolicy("m") },
+	"Available":                    func() Condition { return Available() },
+	"CreateWithheldByPolicy":       func() Condition { return CreateWithheldByPolicy("m") },
+	"Creating":                     func() Condition { return Creating() },
+	"Deleting":                     func() Condition { return Deleting() },
+	"DeletionPolicyInvalid":        func() Condition { return DeletionPolicyInvalid("m") },
+	"ManagementPolicyInvalid":      func() Condition { return ManagementPolicyInvalid("m") },
+	"NotObserved":                  func() Condition { return NotObserved() },
+	"ReconcileDeferred":            func() Condition { return ReconcileDeferred("m") },
+	"ReconcileError":               func() Condition { return ReconcileError(errors.New("x")) },
+	"ReconcilePaused":              func() Condition { return ReconcilePaused() },
+	"ReadyDeletionPolicyInvalid":   func() Condition { return ReadyDeletionPolicyInvalid("m") },
+	"ReadyManagementPolicyInvalid": func() Condition { return ReadyManagementPolicyInvalid("m") },
+	"ReadyPaused":                  func() Condition { return ReadyPaused() },
+	"ReconcileSuccess":             func() Condition { return ReconcileSuccess() },
+	"Unavailable":                  func() Condition { return Unavailable() },
+	"UpdateWithheldByPolicy":       func() Condition { return UpdateWithheldByPolicy("m") },
 }
 
 // declaredConstructors parses condition.go and returns every exported
@@ -126,12 +129,13 @@ func TestReadyReasonsJSONMatchesConstructors(t *testing.T) {
 		case r.Status == "True" && r.ClearsBy != nil:
 			t.Errorf("row %q: status is True, so clearsBy must be absent (found %q)", r.Reason, *r.ClearsBy)
 		case r.Status != "True" && r.ClearsBy == nil:
-			t.Errorf("row %q: status is %s, so clearsBy is required: one of controller, outside, spec, deliberate", r.Reason, r.Status)
+			t.Errorf("row %q: status is %s, so clearsBy is required: one of controller, outside, spec, deliberate, metadata", r.Reason, r.Status)
 		case r.ClearsBy != nil:
+			// "undetermined" is rejected on purpose: it needs a top-level _undetermined key this file doesn't carry.
 			switch *r.ClearsBy {
-			case "controller", "outside", "spec", "deliberate":
+			case "controller", "outside", "spec", "deliberate", "metadata":
 			default:
-				t.Errorf("row %q: clearsBy = %q, want one of controller, outside, spec, deliberate", r.Reason, *r.ClearsBy)
+				t.Errorf("row %q: clearsBy = %q, want one of controller, outside, spec, deliberate, metadata", r.Reason, *r.ClearsBy)
 			}
 		}
 	}
