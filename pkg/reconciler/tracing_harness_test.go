@@ -50,6 +50,7 @@ type WidgetStatus struct {
 	Initialized            bool   `json:"initialized,omitempty"`
 	CheckStarted           bool   `json:"checkStarted,omitempty"`
 	Observed               string `json:"observed,omitempty"`
+	ObservedGeneration     int64  `json:"observedGeneration,omitempty"`
 }
 
 func (w *Widget) DeepCopyObject() runtime.Object {
@@ -69,6 +70,10 @@ func (w *Widget) GetCondition(ct prv1.ConditionType) prv1.Condition {
 }
 
 func (w *Widget) SetConditions(c ...prv1.Condition) { w.Status.SetConditions(c...) }
+
+// Widget opts in to status.observedGeneration (resource.GenerationObserver).
+func (w *Widget) GetObservedGeneration() int64  { return w.Status.ObservedGeneration }
+func (w *Widget) SetObservedGeneration(g int64) { w.Status.ObservedGeneration = g }
 
 type WidgetList struct {
 	metav1.TypeMeta `json:",inline"`

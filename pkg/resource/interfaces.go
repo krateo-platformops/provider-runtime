@@ -37,6 +37,37 @@ type Conditioned interface {
 	GetCondition(prv1.ConditionType) prv1.Condition
 }
 
+// A GenerationObserver records in status.observedGeneration the
+// metadata.generation its status was last observed at. It is opt-in and
+// deliberately not part of Managed, so a kind that doesn't implement it
+// compiles and behaves as before.
+//
+// The reconciler sets it, on a pass whose external Observe succeeded, to the
+// metadata.generation that pass read, so the Ready and Synced conditions of
+// that pass describe that generation's spec. A deferral, a pause, a Connect
+// or Observe error, or any pass that returns before Observe leaves it alone.
+// So does a pass whose Ready is True while Observe reported the resource out of
+// date (typically a pass that goes on to Update): a generation is never
+// recorded beside a Ready=True that Observe reported as not matching it. A
+// Ready that is not True, an up-to-date Observe, and UpdateWithheldByPolicy do
+// record it.
+//
+// The field is the kind's own: it declares an int64 ObservedGeneration with
+// the JSON tag "observedGeneration,omitempty" at the top
+// level of its status, beside the inlined ConditionedStatus, and implements the
+// two methods on the managed type over it. (ConditionedStatus doesn't carry it:
+// a kind that already declares the field would shadow an embedded one.) A
+// status that already has such a field, with the same meaning, just adds the
+// two methods.
+//
+// The kind's CRD must carry status.observedGeneration: regenerate it. Without
+// the field the API server prunes the value, which is harmless but means it
+// never reads back.
+type GenerationObserver interface {
+	GetObservedGeneration() int64
+	SetObservedGeneration(int64)
+}
+
 // A Finalizer manages the finalizers on the resource.
 type Finalizer interface {
 	AddFinalizer(ctx context.Context, obj Object) error

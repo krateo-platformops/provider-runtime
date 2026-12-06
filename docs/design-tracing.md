@@ -940,8 +940,12 @@ would have. Nothing else on the object can stand in for it:
   So generation alone can't tell that a new traceparent arrived.
 - The status subresource can't carry it: a status update copies the old object
   and keeps only `status` (`status_strategy.go:67-91`). A status field would
-  need a CRD change in every provider, and the `ConditionedStatus` in
-  `apis/common/v1` has no `observedGeneration`.
+  need a CRD change in every provider, and `ConditionedStatus` in
+  `apis/common/v1` has no `observedGeneration`. Since v1.30.0 the runtime
+  records one on a kind's own status field, through `resource.GenerationObserver`,
+  if the kind opts in and regenerates its CRD; but it is the generation a pass
+  observed and moves only when the generation does, so it can't say that a new
+  traceparent arrived either.
 - The alternatives that need no write are rejected in §12.
 
 **Deletion.** Setting `deletionTimestamp` bumps the generation

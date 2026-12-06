@@ -14,7 +14,9 @@ A minimal but complete provider built on provider-runtime. It reconciles a
 demonstrating everything a real Krateo provider wires up:
 
 - a **Managed type** (`Greeting`) embedding `apis/common/v1.ConditionedStatus`
-  and satisfying `resource.Managed`;
+  and satisfying `resource.Managed`, plus `resource.GenerationObserver` (opt-in:
+  the reconciler records the generation it observed in
+  `status.observedGeneration`, and `crd.yaml` declares the field);
 - an **`ExternalConnecter` / `ExternalClient`** pair implementing
   Observe / Create / Update / Delete against the external system;
 - **`reconciler.NewReconciler`** with functional options
