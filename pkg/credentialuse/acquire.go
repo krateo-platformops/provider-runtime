@@ -83,6 +83,13 @@ type Acquired struct {
 	// gateErr is why the gate of recorded refs failed (§11.3), in a pass whose
 	// chain was refused: Err joins the two.
 	gateErr error
+
+	// carried are the refs of the record that a pass with an unfollowed hop
+	// kept (§9.1) without meeting them: it neither held nor read them. A1
+	// announces before A2 holds, so an earlier pass may have named one and
+	// ended before it held it. BeforeEstablish reads each, and holds it if it
+	// exists (§6.7).
+	carried []ID
 }
 
 // ErrHolderConflict is a conflict on the holder's own record write (A1). The
@@ -903,7 +910,15 @@ func (p *protocol) acquire(ctx context.Context, obj metav1.Object, refs []Ref) (
 	// The last A1: exactly the chain, and the unheld list with it, in one
 	// patch (§11.3). It writes nothing when neither changed.
 	unheld := lastUnheld()
-	if _, err := p.announce(ctx, obj, exact(), &unheld, &a); err != nil {
+	want := exact()
+	if unfollowed {
+		for _, id := range want {
+			if _, met := seen[id]; !met {
+				a.carried = append(a.carried, id)
+			}
+		}
+	}
+	if _, err := p.announce(ctx, obj, want, &unheld, &a); err != nil {
 		if errors.Is(err, ErrHolderConflict) {
 			return a, err
 		}
@@ -1143,67 +1158,115 @@ func (p *protocol) beforeEstablish(ctx context.Context, obj metav1.Object, a Acq
 	cc := p.detach(ctx)
 	defer cc.stop()
 	liveDisowned := p.liveDisown(ctx)
+	// What it reads: each ref that was Missing, and each ref of the record
+	// that the pass kept without meeting it (§6.7: A1 announces before A2
+	// holds, so a record may name a ref nothing holds).
+	type check struct {
+		Ref     Ref
+		carried bool
+	}
+	var todo []check
 	for _, u := range a.Unheld {
-		if u.Reason != ReasonMissing {
-			continue
+		if u.Reason == ReasonMissing {
+			todo = append(todo, check{Ref: u.Ref})
 		}
-		id := u.Ref.ID()
-		if p.isDisowned(id.GroupKind()) {
-			continue // the switch was set since the pass: no A2 (§7.4)
-		}
-		cross := id.Namespace != obj.GetNamespace()
-		if cross {
-			// A ref in another namespace is held only on a live yes, here as
-			// in every pass (§11.3): a Missing one that appeared may still
-			// not consent. Without one it stays unheld, as the next pass
-			// will find it; the holder may establish without it.
-			if p.liveConsent(ctx, obj, id) != gateHoldLive {
-				continue
+	}
+	for _, id := range a.carried {
+		todo = append(todo, check{Ref: Ref{GroupKind: id.GroupKind(), Namespace: id.Namespace, Name: id.Name}, carried: true})
+	}
+	// §6.7: a ref found absent has been read after the pass's last A2. A hold
+	// written later in this loop is an A2 after that read, so the refs found
+	// absent are read again, until a round writes nothing.
+	for len(todo) > 0 {
+		var absent []check
+		wrote := false
+		for _, u := range todo {
+			held, gone, err := p.establishCheck(ctx, cc, obj, u.Ref, u.carried, liveDisowned)
+			if err != nil {
+				return err
 			}
-		} else {
-			_, err := p.srv.Get(ctx, id.GroupKind(), id.Namespace, id.Name)
-			switch Classify(err) {
-			case ClassNotFound:
-				continue
-			case ClassNone:
-			default:
-				return fmt.Errorf("credential-use: checking %s before establishing: %w", id, err)
+			wrote = wrote || held
+			if gone {
+				absent = append(absent, u)
 			}
 		}
-		switch d, err := liveDisowned(id.GroupKind()); {
-		case err != nil:
-			return fmt.Errorf("credential-use: reading the Disown switch before holding %s: %w", id, err)
-		case d:
-			continue
-		}
-		done := p.holding(id)
-		if p.keepsLine(id.GroupKind()) {
-			if err := p.lines.ensure(ctx, id); err != nil {
-				done()
-				return fmt.Errorf("credential-use: adding the index line of %s before establishing: %w", quotedLine(id), err)
-			}
-		}
-		class, uid, err := p.write(ctx, cc, id, obj.GetNamespace())
-		if class != ClassNone {
-			done()
-			return fmt.Errorf("credential-use: holding %s before establishing (%s): %w", id, class, err)
-		}
-		err = p.checkLine(cc, id, uid, obj.GetNamespace())
-		done()
-		if err != nil {
-			return err
-		}
-		if cross && p.enqueueBatch != nil {
-			p.enqueueBatch(id, obj.GetNamespace()) // §11.3 rule 3, as after any A2
-		}
-		if u.Ref.Next != nil {
-			// It is held now, but what it leads to isn't: establishing now
-			// would leave the end of the chain unprotected. The next pass
-			// follows it (§9.1).
-			return fmt.Errorf("credential-use: %s appeared before establishing, and its chain isn't held yet", id)
+		todo = nil
+		if wrote {
+			todo = absent
 		}
 	}
 	return nil
+}
+
+// establishCheck is one ref's turn in beforeEstablish: it reports whether it
+// wrote a hold, and whether the ref was found absent (by the read, or by the
+// A2). A carried ref that is Deleting, or gone, is left in the record, not held, and is
+// never an error.
+func (p *protocol) establishCheck(ctx context.Context, cc callContexts, obj metav1.Object, ref Ref, carried bool, liveDisowned func(schema.GroupKind) (bool, error)) (wrote, gone bool, _ error) {
+	id := ref.ID()
+	if p.isDisowned(id.GroupKind()) {
+		return false, false, nil // the switch was set since the pass: no A2 (§7.4)
+	}
+	cross := id.Namespace != obj.GetNamespace()
+	if cross {
+		// A ref in another namespace is held only on a live yes, here as
+		// in every pass (§11.3): a Missing one that appeared may still
+		// not consent. Without one it stays unheld, as the next pass
+		// will find it; the holder may establish without it.
+		if p.liveConsent(ctx, obj, id) != gateHoldLive {
+			return false, false, nil
+		}
+	} else {
+		_, err := p.srv.Get(ctx, id.GroupKind(), id.Namespace, id.Name)
+		switch Classify(err) {
+		case ClassNotFound:
+			return false, true, nil
+		case ClassNone:
+		default:
+			return false, false, fmt.Errorf("credential-use: checking %s before establishing: %w", id, err)
+		}
+	}
+	switch d, err := liveDisowned(id.GroupKind()); {
+	case err != nil:
+		return false, false, fmt.Errorf("credential-use: reading the Disown switch before holding %s: %w", id, err)
+	case d:
+		return false, false, nil
+	}
+	done := p.holding(id)
+	if p.keepsLine(id.GroupKind()) {
+		if err := p.lines.ensure(ctx, id); err != nil {
+			done()
+			return false, false, fmt.Errorf("credential-use: adding the index line of %s before establishing: %w", quotedLine(id), err)
+		}
+	}
+	class, uid, err := p.write(ctx, cc, id, obj.GetNamespace())
+	if class != ClassNone {
+		done()
+		if carried && (class == ClassDeleting || class == ClassNotFound) {
+			// A carried ref that is being deleted, or went between the
+			// read and the write, isn't held, and a holder is never
+			// refused for it: a Terminating object stuck on another
+			// finalizer would block it for good. Nothing of it is
+			// protected from here on; no Unheld entry is written for it.
+			return false, class == ClassNotFound, nil
+		}
+		return false, false, fmt.Errorf("credential-use: holding %s before establishing (%s): %w", id, class, err)
+	}
+	err = p.checkLine(cc, id, uid, obj.GetNamespace())
+	done()
+	if err != nil {
+		return true, false, err
+	}
+	if cross && p.enqueueBatch != nil {
+		p.enqueueBatch(id, obj.GetNamespace()) // §11.3 rule 3, as after any A2
+	}
+	if ref.Next != nil && !carried {
+		// It is held now, but what it leads to isn't: establishing now
+		// would leave the end of the chain unprotected. The next pass
+		// follows it (§9.1).
+		return true, false, fmt.Errorf("credential-use: %s appeared before establishing, and its chain isn't held yet", id)
+	}
+	return true, false, nil
 }
 
 // forget removes the record, and the unheld list, from obj in memory, so that

@@ -12,6 +12,28 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-06 — v1.32.0: credential-use holds the refs a record carries before it establishes a holder
+- **A holder is never established over a record ref that nothing holds.** A1
+  announces a ref before A2 holds it, so a pass that ends in between leaves a
+  record naming a ref with no hold. A later pass with an unfollowed chain hop
+  (a `Next` ref that is Missing or Deleting) keeps the record's refs without
+  meeting them, and could then establish the holder over one. The check before
+  `AddFinalizer` (`BeforeEstablish`, §8 R6) now also live-reads every record
+  ref the pass neither held nor read, and holds it with A2 if it exists. One
+  that is absent is left in the record, a cross-namespace one is held only on a
+  live consent, and a kind under Disown is not held (§6.7, §9.1; decided
+  2026-12-06). It never refuses: a carried ref that is Deleting, or gone between the
+  read and the A2, is left in the record, not held (no Unheld entry is written), so a holder with a Missing hop still
+  establishes and a Terminating Secret stuck on another finalizer blocks none.
+  A ref found absent is read again after any hold the check wrote later, so
+  that §6.7's read is after the check's last A2. Channel: the owner finalizer on the holder and the finalizers on
+  the carried refs; no condition, event, requeue or log change.
+- **Shipped since v1.22.0, inert unless a provider opts in.** Only a holder
+  that names a chain (`Ref.Next`) can have an unfollowed hop, and production
+  refuses chains; the established holders never reach the check.
+- **Stress-audit fix, test-only.** `HELD-WITHOUT-A2` judges a skip against each
+  holder version the pass worked from, not only its last A1's.
+
 ## 2026-12-06 — v1.31.0: status.observedAnnotationsDigest, the annotations Ready was decided with
 - **What is written, and when.** `status.observedAnnotationsDigest`, on a kind
   that implements `resource.AnnotationsDigestObserver`: the digest

@@ -2123,8 +2123,45 @@ func (h *stHistory) announced(p *stPass, o stObj, a2 stCall) bool {
 // An event is delivered before its handler acts on it. A handler takes them
 // one at a time, so one has been acted on when the next is delivered, or, if
 // none follows, a second later.
+//
+// The version a skip rests on is the holder as the pass has it when it
+// decides. With a chain, a level's A1 that writes nothing leaves the version
+// of the level before, and a later level's A1 moves on. A ref skipped at an
+// early level rests on an earlier version than the last the pass wrote, which
+// its informer may deliver after the pass is done (CI run 146039224664, on
+// main: t0 skipped on rv=23388, then the last A1 wrote rv=23577 for another
+// ref). So the skip stands if it rests on any version the pass worked from,
+// provided the last still names the ref: a record only grows within a pass.
 func (h *stHistory) checkSkip(r *stReport, p *stPass, o stObj, fin string, find func(class string, o stObj, f string, a ...any)) {
-	rv := h.lastRead(p)
+	last := h.lastRead(p)
+	rvs := []uint64{p.rv}
+	for _, c := range h.callsOf(p, func(c stCall) bool { return c.op == "a1" && c.ok() && c.obj == p.holder }) {
+		if c.rv != rvs[len(rvs)-1] {
+			rvs = append(rvs, c.rv)
+		}
+	}
+	var class, text string
+	for i := len(rvs) - 1; i >= 0; i-- {
+		if i < len(rvs)-1 {
+			if v, ok := h.version(p.holder, last); !ok || v.recBad || !slices.Contains(v.rec, o) {
+				continue
+			}
+		}
+		c, t := h.skipFailure(p, o, fin, rvs[i])
+		if c == "" {
+			r.counts[countSkips]++
+			return
+		}
+		if i == len(rvs)-1 {
+			class, text = c, t
+		}
+	}
+	find(class, o, "%s", text)
+}
+
+// skipFailure is why a skip of o by p can't rest on the holder's version rv,
+// as a finding's class and text, or "".
+func (h *stHistory) skipFailure(p *stPass, o stObj, fin string, rv uint64) (string, string) {
 	var run []stEvent // the holder's deliveries up to rv's
 	for _, e := range h.events[stFeed{p.proc, p.holder.kind, "holder"}] {
 		switch {
@@ -2136,8 +2173,7 @@ func (h *stHistory) checkSkip(r *stReport, p *stPass, o stObj, fin string, find 
 		}
 	}
 	if len(run) == 0 || run[len(run)-1].rv != rv {
-		find(findHeldWithoutA2, o, "it skips A2, and its informer's last version of the holder isn't rv=%d, the one it worked from", rv)
-		return
+		return findHeldWithoutA2, fmt.Sprintf("it skips A2, and its informer's last version of the holder isn't rv=%d, the one it worked from", rv)
 	}
 	var first stEvent
 	for i := len(run) - 1; i >= 0; i-- {
@@ -2148,15 +2184,13 @@ func (h *stHistory) checkSkip(r *stReport, p *stPass, o stObj, fin string, find 
 		first = run[i]
 	}
 	if first.rv == 0 {
-		find(findHeldWithoutA2, o, "it skips A2, and the record of the version it worked from, rv=%d, doesn't name it", rv)
-		return
+		return findHeldWithoutA2, fmt.Sprintf("it skips A2, and the record of the version it worked from, rv=%d, doesn't name it", rv)
 	}
 	a2s := h.callsOn(o, func(c stCall) bool {
 		return c.proc == p.proc && c.op == "a2" && c.ok() && c.fin == fin && c.start.After(first.at) && c.start.Before(p.done)
 	})
 	if len(a2s) == 0 {
-		find(findHeldWithoutA2, o, "it skips A2, and its process wrote none since its informer delivered the record that names it, rv=%d", first.rv)
-		return
+		return findHeldWithoutA2, fmt.Sprintf("it skips A2, and its process wrote none since its informer delivered the record that names it, rv=%d", first.rv)
 	}
 	why := ""
 	if !slices.ContainsFunc(a2s, func(c stCall) bool {
@@ -2166,14 +2200,12 @@ func (h *stHistory) checkSkip(r *stReport, p *stPass, o stObj, fin string, find 
 		}
 		return w == ""
 	}) {
-		find(findHeldWithoutA2, o, "it skips A2, and what its process wrote has been dropped: %s", why)
-		return
+		return findHeldWithoutA2, fmt.Sprintf("it skips A2, and what its process wrote has been dropped: %s", why)
 	}
 	if o.ns != p.holder.ns && !h.mayConsent(p, o) {
-		find(findHeldUnconsented, o, "it skips A2, and no consent its caches may have had allows it")
-		return
+		return findHeldUnconsented, "it skips A2, and no consent its caches may have had allows it"
 	}
-	r.counts[countSkips]++
+	return "", ""
 }
 
 // acted reports whether feed f's handler had acted on event e, which is in
@@ -2362,24 +2394,18 @@ func (h *stHistory) auditEstablished(r *stReport) {
 // the holder had a successful A2 on ref, after the record began to name it,
 // without a version between that doesn't, and before the finalizer was written
 // as cur. A pass that merely keeps an entry of the record it found (acquire's
-// unfollowed case, §9.1) has none of its own to show, and needs none.
+// unfollowed case, §9.1) has no A2 of its own to show, but an earlier one's
+// counts. A ref no pass wrote is the establishing pass's to read, by
+// BeforeEstablish's check (unestablished).
 //
 // After and before are by revisions, an A2 that wrote nothing by the clock: its
 // answer is another write's version (noop). The record's run starts at the
 // version that first names ref; one that is a call's answer starts when that
 // call ended, and any other when the watch delivered it.
 func (h *stHistory) wroteSince(holder stObj, cur stVersion, ref stObj) bool {
-	vs := h.objs[holder]
-	i := slices.IndexFunc(vs, func(v stVersion) bool { return v.rv == cur.rv })
-	if i < 0 || !slices.Contains(cur.rec, ref) {
+	named, from, ok := h.namedSince(holder, cur, ref)
+	if !ok {
 		return false
-	}
-	for i > 0 && !vs[i-1].gone && vs[i-1].uid == cur.uid && !vs[i-1].recBad && slices.Contains(vs[i-1].rec, ref) {
-		i--
-	}
-	named, from := vs[i], vs[i].at
-	for _, c := range h.callsOn(holder, func(c stCall) bool { return c.op == "a1" && c.ok() && c.rv == named.rv }) {
-		from = c.end
 	}
 	fin, _ := cu.FinalizerName(gkOf(holder.kind), holder.ns)
 	return len(h.callsOn(ref, func(c stCall) bool {
@@ -2391,6 +2417,27 @@ func (h *stHistory) wroteSince(holder stObj, cur stVersion, ref stObj) bool {
 		}
 		return c.rv > named.rv && c.rv < cur.rv
 	})) > 0
+}
+
+// namedSince is the start of the unbroken run of the holder's versions, ending
+// at cur, whose record names ref: its first version, and the time from which
+// a call counts as after the record named ref. A run that began with a call's
+// answer begins when that call ended, and any other when the watch delivered
+// it.
+func (h *stHistory) namedSince(holder stObj, cur stVersion, ref stObj) (named stVersion, from time.Time, ok bool) {
+	vs := h.objs[holder]
+	i := slices.IndexFunc(vs, func(v stVersion) bool { return v.rv == cur.rv })
+	if i < 0 || !slices.Contains(cur.rec, ref) {
+		return stVersion{}, time.Time{}, false
+	}
+	for i > 0 && !vs[i-1].gone && vs[i-1].uid == cur.uid && !vs[i-1].recBad && slices.Contains(vs[i-1].rec, ref) {
+		i--
+	}
+	named, from = vs[i], vs[i].at
+	for _, c := range h.callsOn(holder, func(c stCall) bool { return c.op == "a1" && c.ok() && c.rv == named.rv }) {
+		from = c.end
+	}
+	return named, from, true
 }
 
 // unestablished is why p may not establish its holder as version cur, or "".

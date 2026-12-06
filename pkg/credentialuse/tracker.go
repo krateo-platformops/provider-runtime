@@ -602,9 +602,9 @@ func (t *Tracker) reportRefused() {
 }
 
 // BeforeEstablish runs just before the caller adds its owner finalizer
-// (§7.2 item 3): it live-reads every ref that was Missing, and holds any
-// that now exists. On an error, the caller doesn't add the finalizer this
-// pass.
+// (§7.2 item 3): it live-reads every ref that was Missing, and every ref of
+// the record that the pass kept without meeting it (§9.1), and holds any that
+// exists (§6.7). On an error, the caller doesn't add the finalizer this pass.
 func (t *Tracker) BeforeEstablish(ctx context.Context, obj metav1.Object, a Acquired) error {
 	return t.proto.beforeEstablish(ctx, obj, a)
 }

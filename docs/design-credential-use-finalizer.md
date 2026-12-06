@@ -1841,7 +1841,8 @@ only come after the write it reports.
 **When a holder's owner finalizer is written, every ref in its record has
 either been written by A2 after the record named it, or been found absent by
 a live read made after the pass's last A2 and before that finalizer write.**
-That live read is the check just before `AddFinalizer` (§8, R6). A ref that
+That live read is the check just before `AddFinalizer` (§8, R6); it covers the
+refs a pass kept from the record without meeting them too (§9.1). A ref that
 appears after it is held on a later pass, through the prober or backoff
 (§10.3). Until then it is unprotected: it was created after the decision, in
 a live namespace, so it is recoverable.
@@ -3079,7 +3080,24 @@ established one fails open with its record as it was (§8). **A hop with a
 `Next` that a pass can't hold**, Missing or Deleting, isn't read, so what
 lies behind it is unknown: that pass's record keeps every ref the record
 already named, which stay held while the holder may still read through the
-hop (found in the review of PR 4).
+hop (found in the review of PR 4). **A kept entry may have no hold.** A1
+announces before A2 holds, so a pass that ended between the two left a record
+naming a ref nothing holds, and the pass that keeps the record neither holds
+nor reads it. So the check before `AddFinalizer` (§8, R6) reads every record
+ref the pass neither held nor read, and holds it with A2 if it exists (a ref in
+another namespace on a live consent, a kind under Disown not at all). One that is absent
+stays in the record. It never refuses: a carried ref that is Deleting, or gone
+between the read and the A2, is left in the record, not held (no Unheld entry is written for it),
+so a Terminating object stuck on another finalizer can't block a holder
+(other A2 errors, a conflict or a transport failure, still fail the check, as
+for any ref). The chain behind such a ref is the record's own, already carried
+(decided 2026-12-06; §6.7). The read that finds a ref absent must come after
+the check's last A2 (§6.7), and a hold written for a later ref is such an A2,
+so the refs found absent are read again after it, until a round writes
+nothing. A late A2 on a carried ref that another process
+has since dropped is a hold no record names: the protected informer's event
+for its finalizer enqueues the batch, which finds no user and releases it
+(§10.2).
 
 **A `Next` must return an error, never nil refs, when the object lacks what
 it reads.** The object may not be populated yet, or may have lost it in a
