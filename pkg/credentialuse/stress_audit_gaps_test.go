@@ -514,6 +514,52 @@ func TestAuditGapSkip(t *testing.T) {
 	}
 }
 
+// A chained pass skips A2 on a ref at its first level, on the version it began
+// on, and a later level's A1 writes another version, which its informer may
+// deliver after the pass is done: CI run 146039224664, on main. The skip rests
+// on the version it was decided on.
+func TestAuditGapSkipChained(t *testing.T) {
+	t0 := stObj{"Target", "ns", "t0"}
+	for _, c := range []struct {
+		name string
+		// began: the version the pass begins on; "undelivered": its informer
+		// hasn't delivered it. wrote: who wrote A2 on t0 before; "other": a
+		// process other than the pass's. record: what the pass's last A1 writes.
+		began  string
+		wrote  string
+		record []stObj
+		want   []string
+	}{
+		{"the first level's version is delivered, the last one's isn't", "delivered", "this", []stObj{t0, auditS}, nil},
+		{"neither version is delivered", "undelivered", "this", []stObj{t0, auditS}, []string{"HELD-WITHOUT-A2"}},
+		{"the last version's record dropped it", "delivered", "this", []stObj{auditS}, []string{"HELD-WITHOUT-A2", "RECORD-DROP"}},
+		{"the process never wrote it", "delivered", "other", []stObj{t0, auditS}, []string{"HELD-WITHOUT-A2"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newAuditRun(stressChained)
+			b.put(auditH, "uh", func(v *stVersion) { v.spec = "t0" })
+			b.create(t0, "ut0")
+			before := b.pass()
+			b.a1(before, t0)
+			b.deliver(1, auditH)
+			b.a2(before, t0, "e1")
+			if c.wrote == "other" {
+				b.calls[len(b.calls)-1].proc = 2 // another process wrote it
+			}
+			b.deliver(1, t0)
+			b.end(before, t0)
+			if c.began == "undelivered" {
+				b.put(auditH, "uh", nil)
+			}
+			p := b.pass()
+			b.a1(p, c.record...)
+			b.a2(p, auditS, "e2")
+			b.end(p, t0, auditS)
+			b.want(t, c.want...)
+		})
+	}
+}
+
 // What an A2 writes with the finalizer, and a release takes with the last of
 // them (§3).
 func TestAuditGapLabels(t *testing.T) {
@@ -676,6 +722,72 @@ func TestAuditGapEstablishCarried(t *testing.T) {
 			}
 			b.put(auditH, "uh", func(v *stVersion) { v.fins = []string{ownerFinalizer} })
 			b.end(p, p.held...)
+			r := b.history().audit()
+			var got []string
+			for _, f := range r.findings {
+				if f.class == "ESTABLISHED-UNHELD" {
+					got = append(got, f.class)
+				}
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("found %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// The ref a chained pass carries may be one that an earlier pass found absent
+// after the record named it, and that lost a conflict, so never established the
+// holder: CI run 146039224664. §6.7 asks that the ref was found absent by a
+// live read of some pass of the holder after the record began to name it, with
+// no live version of it since.
+func TestAuditGapEstablishCarriedAbsent(t *testing.T) {
+	var (
+		t0 = stObj{"Target", "ns", "t0"}
+		t2 = stObj{"Target", "ns", "t2"}
+	)
+	for _, c := range []struct {
+		name string
+		// order: read, the earlier pass reads t0 absent after its A1 (or
+		// before: ahead); none: it doesn't read it. recreated: t0 is created
+		// again after that read.
+		order     string
+		recreated bool
+		want      []string
+	}{
+		{"absent by a read of an earlier pass, after the record named it", "after", false, nil},
+		{"absent by a read of an earlier pass, before the record named it", "before", false, []string{"ESTABLISHED-UNHELD"}},
+		{"absent by a read of an earlier pass, and created again since", "after", true, []string{"ESTABLISHED-UNHELD"}},
+		{"no pass read it", "none", false, []string{"ESTABLISHED-UNHELD"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newAuditRun(stressChained)
+			b.put(auditH, "uh", func(v *stVersion) { v.spec, v.fins, v.rec = "t0", nil, nil })
+			b.create(t0, "ut0")
+			w := b.began(t0)
+			b.remove(t0)
+			b.answer(w, answerStatus, "ut0")
+			absent := stCall{op: "get", obj: t0, notFound: true}
+			first := b.pass()
+			if c.order == "before" {
+				b.refused(first, absent)
+			}
+			b.a1(first, t0)
+			if c.order == "after" {
+				b.refused(first, absent)
+			}
+			first.conflict = true // its next write lost to another's: it never establishes
+			b.end(first)
+			if c.recreated {
+				b.create(t0, "ut0b")
+			}
+			b.put(auditH, "uh", func(v *stVersion) { v.spec = "t2" })
+			p := b.pass()
+			b.a1(p, t0, t2)
+			b.refused(p, stCall{op: "get", obj: t2, notFound: true})
+			p.unheld[t2] = string(cu.ReasonMissing)
+			b.put(auditH, "uh", func(v *stVersion) { v.fins = []string{ownerFinalizer} })
+			b.end(p)
 			r := b.history().audit()
 			var got []string
 			for _, f := range r.findings {
