@@ -10,6 +10,8 @@ import (
 	"os"
 	"sort"
 	"testing"
+
+	"github.com/krateo-platformops/plumbing/conditions"
 )
 
 const readyReasonsPath = "../../../docs/ready-reasons.json"
@@ -93,6 +95,73 @@ func loadReadyReasons(t *testing.T) []readyReasonRow {
 		t.Fatalf("docs/ready-reasons.json: top-level writer = %q, want \"provider-runtime\": this library mirrors no one else's rows", doc.Writer)
 	}
 	return doc.Reasons
+}
+
+// Every Ready row this library declares must be sorted into the same class by
+// plumbing's tables (conditions.TerminalReadyReasons and DeliberateReadyReasons)
+// as by its own clearsBy, or a reader that waits on Ready (the Helm 4 wait, the
+// composition rollup) and this file disagree about whether the state can still
+// clear on its own.
+//
+//   - Ready=True: in neither table.
+//   - clearsBy outside or metadata, status False: terminal at that status.
+//   - clearsBy deliberate: deliberate at that status.
+//   - clearsBy controller: in neither table.
+//
+// A clearsBy value with no mapping here ("spec") fails the test, so a new kind
+// of row is decided on purpose, not skipped.
+func TestReadyReasonsJSONMatchesPlumbingTables(t *testing.T) {
+	terminal := map[string]conditions.TerminalReason{}
+	for _, r := range conditions.TerminalReadyReasons() {
+		terminal[r.Reason] = r
+	}
+	deliberate := map[string]conditions.DeliberateReadyReason{}
+	for _, r := range conditions.DeliberateReadyReasons() {
+		deliberate[r.Reason] = r
+	}
+
+	for _, row := range loadReadyReasons(t) {
+		if row.Type != "Ready" {
+			continue
+		}
+		isTerminal := conditions.IsTerminalReadyReason(row.Status, row.Reason)
+		isDeliberate := conditions.IsDeliberateReadyReason(row.Status, row.Reason)
+		_, inTerminalTable := terminal[row.Reason]
+		_, inDeliberateTable := deliberate[row.Reason]
+
+		clearsBy := ""
+		if row.ClearsBy != nil {
+			clearsBy = *row.ClearsBy
+		}
+		switch {
+		case row.Status == "True":
+			if inTerminalTable || inDeliberateTable {
+				t.Errorf("row %q: Ready=True must be in neither plumbing table, but it is listed (terminal %v, deliberate %v)", row.Reason, inTerminalTable, inDeliberateTable)
+			}
+		case clearsBy == "outside" || clearsBy == "metadata":
+			if row.Status != "False" {
+				t.Errorf("row %q: clearsBy %s with status %s has no mapping to plumbing's terminal table (only False is mapped)", row.Reason, clearsBy, row.Status)
+			} else if !isTerminal {
+				t.Errorf("row %q: clearsBy %s at status False must be in conditions.TerminalReadyReasons, and it is not: add it upstream or fix clearsBy", row.Reason, clearsBy)
+			}
+			if inDeliberateTable {
+				t.Errorf("row %q: clearsBy %s, but plumbing lists it as deliberate", row.Reason, clearsBy)
+			}
+		case clearsBy == "deliberate":
+			if !isDeliberate {
+				t.Errorf("row %q: clearsBy deliberate at status %s must be in conditions.DeliberateReadyReasons at that status, and it is not", row.Reason, row.Status)
+			}
+			if inTerminalTable {
+				t.Errorf("row %q: clearsBy deliberate, but plumbing also lists it as terminal", row.Reason)
+			}
+		case clearsBy == "controller":
+			if inTerminalTable || inDeliberateTable {
+				t.Errorf("row %q: clearsBy controller must be in neither plumbing table, but it is listed (terminal %v, deliberate %v): it would stop a wait that this controller clears by itself", row.Reason, inTerminalTable, inDeliberateTable)
+			}
+		default:
+			t.Errorf("row %q: clearsBy %q has no mapping to plumbing's tables in this test: decide it and extend the test", row.Reason, clearsBy)
+		}
+	}
 }
 
 func TestConditionConstructorTableIsComplete(t *testing.T) {

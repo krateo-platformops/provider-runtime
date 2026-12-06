@@ -12,6 +12,24 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-06 — plumbing v1.134.0 (no release)
+- **The plumbing dependency moves from v1.130.0 to v1.134.0.** Only its
+  `conditions` package changed: `ReasonNotObserved` (v1.131.0), Ready=False
+  `Unavailable` no longer terminal (v1.132.0), the Ready-reason tables with
+  `TerminalReadyReasons()` and `DeliberateReadyReasons()` (v1.133.0), and six
+  core-provider reasons added to the terminal table (v1.134.0), none of which
+  provider-runtime writes. Decided 2026-12-06.
+- **Two new tests pin the vocabulary to plumbing's.**
+  `TestReasonNotObservedMatchesPlumbing` fails if `ReasonNotObserved` and
+  `conditions.ReasonNotObserved` ever differ, and
+  `TestReadyReasonsJSONMatchesPlumbingTables` checks every Ready row of
+  `docs/ready-reasons.json` against the terminal and deliberate tables
+  (`outside` and `metadata` must be terminal, `deliberate` must be deliberate,
+  `controller` and Ready=True in neither).
+- **It changes no runtime behaviour.** No condition, event, requeue, log level
+  or API changes; the bump only adds test-time checks.
+- **It ships with the next release.** No tag is cut for it.
+
 ## 2026-12-06 — v1.32.0: credential-use holds the refs a record carries before it establishes a holder
 - **A holder is never established over a record ref that nothing holds.** A1
   announces a ref before A2 holds it, so a pass that ends in between leaves a

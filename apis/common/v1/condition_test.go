@@ -3,6 +3,7 @@ package v1
 import (
 	"testing"
 
+	"github.com/krateo-platformops/plumbing/conditions"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -42,6 +43,18 @@ func TestReasonReconcileDeferredIsAConsumerContract(t *testing.T) {
 	}
 	if name, clash := others[ReasonReconcileDeferred]; clash {
 		t.Errorf("ReconcileDeferred's value %q is also %s's", ReasonReconcileDeferred, name)
+	}
+}
+
+// ReasonNotObserved is the Ready=Unknown marker a Connect or Observe error
+// leaves. plumbing's conditions package has declared the same word since
+// v1.131.0 (conditions.ReasonNotObserved), and readers of Ready, such as the
+// Ready-reason tables, match it by equality. provider-runtime keeps its own
+// typed constant; this test, not the compiler, keeps the two the same bytes.
+func TestReasonNotObservedMatchesPlumbing(t *testing.T) {
+	if string(ReasonNotObserved) != conditions.ReasonNotObserved {
+		t.Fatalf("ReasonNotObserved = %q, plumbing conditions.ReasonNotObserved = %q: the two must be the same string",
+			ReasonNotObserved, conditions.ReasonNotObserved)
 	}
 }
 
