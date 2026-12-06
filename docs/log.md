@@ -53,7 +53,15 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   (new `prv1.ReadyManagementPolicyInvalid(msg)` and `ReadyDeletionPolicyInvalid(msg)`),
   on every path that reports it (the report is made in `writeStatus` for any pass
   whose `Synced` is `ReconcileSuccess` or `ReconcileError`), and stamps. Both
-  reasons clear by a metadata edit, a new `clearsBy: "metadata"` in
+  **Why the invalid deletion policy fails fast (decided 2026-12-06).** It makes
+  `Ready=False`/`DeletionPolicyInvalid` on every pass, live healthy objects
+  included, even though create and update still work. The declared deletion
+  behaviour can't be honoured, and the only time a person can fix it cheaply is
+  before the delete: at delete time the external resource has already been kept.
+  So the verdict is "misconfigured, fix the annotation", and it surfaces at
+  install. It also overwrites `Ready=Deleting` on a deleting object, which is
+  fine, because a Helm delete waits for the object to disappear, not for `Ready`.
+  Both reasons clear by a metadata edit, a new `clearsBy: "metadata"` in
   [`docs/ready-reasons.json`](./ready-reasons.json), which gains the three Ready
   rows (`ReconcilePaused` is `deliberate`).
 - **Roll gate.** Before opting a kind in, make sure every cluster it runs on has

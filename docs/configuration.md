@@ -749,8 +749,15 @@ changed since `Ready` was decided (`metadata.generation` above
 `Ready`. `Synced` stays `ReconcilePaused` either way. A pass whose
 `krateo.io/management-policy` or `krateo.io/deletion-policy` doesn't parse writes
 `Ready=False` with the reason of its `Synced` report (`ManagementPolicyInvalid`,
-`DeletionPolicyInvalid`). A kind that didn't opt in writes exactly what it wrote
-before. **Before opting a kind in,** make sure every cluster it runs on has a
+`DeletionPolicyInvalid`). The invalid deletion policy fails fast (decided
+2026-12-06): `Ready=False`/`DeletionPolicyInvalid` on every pass, live healthy
+objects included, even though create and update still work. The declared
+deletion behaviour can't be honoured, and the only time a person can fix it
+cheaply is before the delete: at delete time the external resource has already
+been kept. So the verdict is "misconfigured, fix the annotation", and it
+surfaces at install. It also overwrites `Ready=Deleting` on a deleting object,
+which is fine, because a Helm delete waits for the object to disappear, not for
+`Ready`. A kind that didn't opt in writes exactly what it wrote before. **Before opting a kind in,** make sure every cluster it runs on has a
 Krateo composition controller that classifies `Ready=Unknown`/`ReconcilePaused`
 as healthy and `Ready=False`/`ManagementPolicyInvalid` and `DeletionPolicyInvalid`
 as failed.
