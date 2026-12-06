@@ -34,11 +34,12 @@ const messageUpdateWithheld = "updates are withheld by policy"
 //     typo is visible before the deletion it decides.
 //
 // ReconcilePaused and ReconcileDeferred are left alone: no pass ran, and they
-// say why. Ready is never touched.
-func policySynced(managed resource.Managed, start passConditions) {
+// say why. Ready is never touched here (policyReady does, for a kind that
+// opted into the annotations digest). It reports whether it set a report.
+func policySynced(managed resource.Managed, start passConditions) bool {
 	c := managed.GetCondition(prv1.TypeSynced)
 	if c.Reason != prv1.ReasonReconcileSuccess && c.Reason != prv1.ReasonReconcileError {
-		return
+		return false
 	}
 	d := meta.ManagementDecision(managed)
 	switch {
@@ -48,8 +49,29 @@ func policySynced(managed resource.Managed, start passConditions) {
 			msg += "; also, " + d.DeletionInvalid
 		}
 		managed.SetConditions(start.keep(prv1.ManagementPolicyInvalid(msg)))
+		return true
 	case d.DeletionInvalid != "":
 		managed.SetConditions(start.keep(prv1.DeletionPolicyInvalid(d.DeletionInvalid)))
+		return true
+	}
+	return false
+}
+
+// policyReady states the report policySynced just set on Ready too: the same
+// reason and message, Ready=False. Only a kind that implements
+// resource.AnnotationsDigestObserver gets it (writeStatus calls it for those
+// alone): the controller refuses to act until a person fixes the annotation,
+// which is a metadata edit that no generation records, so a reader pairs this
+// Ready with status.observedAnnotationsDigest. Every path that reports an
+// invalid policy goes through policySynced in writeStatus, so every one of them
+// writes the Ready form with it.
+func policyReady(managed resource.Managed, start passConditions) {
+	c := managed.GetCondition(prv1.TypeSynced)
+	switch c.Reason {
+	case prv1.ReasonManagementPolicyInvalid:
+		managed.SetConditions(start.keep(prv1.ReadyManagementPolicyInvalid(c.Message)))
+	case prv1.ReasonDeletionPolicyInvalid:
+		managed.SetConditions(start.keep(prv1.ReadyDeletionPolicyInvalid(c.Message)))
 	}
 }
 

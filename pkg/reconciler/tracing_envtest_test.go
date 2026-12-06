@@ -36,7 +36,7 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 	traceEnv = &envtest.Environment{
-		CRDs:                  []*apiextensionsv1.CustomResourceDefinition{widgetCRD()},
+		CRDs:                  []*apiextensionsv1.CustomResourceDefinition{widgetCRD(), digLiveCRD()},
 		ErrorIfCRDPathMissing: true,
 	}
 	cfg, err := traceEnv.Start()
@@ -45,6 +45,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	s := widgetScheme()
+	addDigLive(s)
 	if err := corev1.AddToScheme(s); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

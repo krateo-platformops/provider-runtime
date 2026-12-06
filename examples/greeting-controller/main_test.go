@@ -36,3 +36,19 @@ func TestObserveSetsReady(t *testing.T) {
 		})
 	}
 }
+
+// DeepCopyObject keeps the status's own fields: the cache hands the reconciler
+// a copy, and one that lost observedGeneration would make every paused pass
+// read as a spec change pending.
+func TestDeepCopyKeepsTheStatusFields(t *testing.T) {
+	g := &Greeting{}
+	g.Status.ObservedGeneration = 7
+	g.SetObservedAnnotationsDigest("sha256:x")
+	c, ok := g.DeepCopyObject().(*Greeting)
+	if !ok {
+		t.Fatal("DeepCopyObject is not a *Greeting")
+	}
+	if c.GetObservedGeneration() != 7 || c.GetObservedAnnotationsDigest() != "sha256:x" {
+		t.Fatalf("copy has observedGeneration %d, digest %q; want 7 and sha256:x", c.GetObservedGeneration(), c.GetObservedAnnotationsDigest())
+	}
+}

@@ -32,4 +32,7 @@ spec:
                   description: The metadata.generation the reconciler last observed; Ready and Synced describe that generation's spec.
                   type: integer
                   format: int64
+                observedAnnotationsDigest:
+                  description: The digest of the judged annotations the Ready condition was decided with; a reader compares it with the digest of the live annotations.
+                  type: string
               x-kubernetes-preserve-unknown-fields: true
