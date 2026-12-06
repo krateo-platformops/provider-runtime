@@ -76,7 +76,8 @@ func markNotObserved(mg resource.Managed, err error) {
 // changes without a verdict, so the digest is cleared by writeStatus unless
 // Observe sets Ready. The caller runs it after the governor's pristine copy is
 // taken and after every write that can replace the object (see reconcile), so a
-// deferral still writes the reset and nothing drops it.
+// deferral still writes the reset and nothing drops it. It must run after the
+// pristine block; see the invariant there.
 func retractStaleRuntimeReady(managed resource.Managed) {
 	switch managed.GetCondition(prv1.TypeReady).Reason {
 	case prv1.ReasonReconcilePaused, prv1.ReasonManagementPolicyInvalid, prv1.ReasonDeletionPolicyInvalid:

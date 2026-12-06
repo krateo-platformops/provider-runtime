@@ -1252,6 +1252,13 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		log.Debug("Create handshake is unresolved; asking Observe whether the external resource exists")
 	}
 
+	// INVARIANT: everything above this line leaves managed's status as stored. That means
+	// reads, the replace-by-re-read in acquireCredentials, and metadata writes that copy back
+	// only the resourceVersion and annotations (writeMarker). The pass's own status changes
+	// (the Ready retraction, the policy reports, Ready) happen below it, so pristine is the
+	// stored state, whether it was read or re-copied after a resourceVersion move.
+	// Guard: TestRetractionSurvivesAMarkerWrite, TestMarkerWriteKeepsManagedStatus.
+	//
 	// pristine is the object as read, so a deferral that would write it back
 	// unchanged can skip the status update. Taken only with a governor. It's read when
 	// there is one, unless a write above moved the version (the marker, or the
@@ -1277,7 +1284,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	// right after pristine: the credential-use record's write re-reads the object and replaces
 	// managed, which would drop an earlier reset, and a pristine copy taken after the reset
 	// would make a deferral compare the object with itself and skip the write that persists it.
-	retractStaleRuntimeReady(managed)
+	retractStaleRuntimeReady(managed) // must run after the pristine block; see there
 
 	// deferred ends a pass whose next external call the governor deferred.
 	deferred := func(d *ratelimit.Deferral) (reconcile.Result, error) {
