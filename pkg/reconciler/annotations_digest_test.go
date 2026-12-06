@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/krateo-platformops/plumbing/conditions"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -47,11 +48,12 @@ type digStatus struct {
 }
 
 func (m *digManaged) GetObjectKind() schema.ObjectKind { return schema.EmptyObjectKind }
+
 // DeepCopyObject copies as generated code does, so a time keeps its monotonic
 // reading: a JSON round trip drops it, and a copy would then never DeepEqual
 // the object it was taken from (the governor's pristine comparison needs it to).
 func (m *digManaged) DeepCopyObject() runtime.Object {
-	out := &digManaged{ObjectMeta: *m.ObjectMeta.DeepCopy(), Status: m.Status}
+	out := &digManaged{ObjectMeta: *m.DeepCopy(), Status: m.Status}
 	out.Status.Conditions = append([]prv1.Condition(nil), m.Status.Conditions...)
 	return out
 }
@@ -99,6 +101,8 @@ type digWorld struct {
 	removeErr error
 	// synced, when set, is the Synced condition the object is read with.
 	synced *prv1.Condition
+	// patches counts the metadata patches (the trace marker).
+	patches int
 }
 
 func newDigWorld(kind digKind, anns map[string]string) *digWorld {
@@ -124,7 +128,7 @@ func (w *digWorld) client() *test.MockClient {
 			for k, v := range w.anns {
 				anns[k] = v
 			}
-			om := metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace, UID: types.UID("uid-" + key.Name), Generation: w.generation, Annotations: anns}
+			om := metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace, UID: types.UID("uid-" + key.Name), Generation: w.generation, Annotations: anns, ResourceVersion: "1"}
 			if w.deleting {
 				ts := metav1.NewTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 				om.DeletionTimestamp = &ts
@@ -150,6 +154,14 @@ func (w *digWorld) client() *test.MockClient {
 			return nil
 		},
 		MockUpdate: func(context.Context, client.Object, ...client.UpdateOption) error { return nil },
+		// A metadata write (the trace marker) moves the resourceVersion, as the API server does.
+		MockPatch: func(_ context.Context, obj client.Object, _ client.Patch, _ ...client.PatchOption) error {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			w.patches++
+			obj.SetResourceVersion("2")
+			return nil
+		},
 		MockStatusUpdate: func(_ context.Context, obj client.Object, _ ...client.SubResourceUpdateOption) error {
 			w.mu.Lock()
 			defer w.mu.Unlock()
@@ -693,6 +705,103 @@ func TestRuntimeReadyReasonsAreRetracted(t *testing.T) {
 				t.Errorf("Ready reason = %s, want NotObserved", got.ready.Reason)
 			}
 		})
+	}
+}
+
+// The trace marker is a metadata write before the governor's gate: it moves the
+// resourceVersion (on a copy; managed takes only the version and the annotation),
+// and the deferral's pristine copy is then taken from managed. The Ready
+// retraction must survive it in storage: the stored Ready is never the stale
+// runtime reason, and the digest follows the 2d rule, whether the pass
+// completes or defers, with and without an API reader.
+func TestRetractionSurvivesAMarkerWrite(t *testing.T) {
+	stale := map[string]prv1.Condition{
+		"DeletionPolicyInvalid": prv1.ReadyDeletionPolicyInvalid("m"),
+		"ReconcilePaused":       prv1.ReadyPaused(),
+	}
+	newWorld := func(ready prv1.Condition) *digWorld {
+		w := newDigWorld(digOpted, map[string]string{keyAnnotation: "k", meta.AnnotationKeyTraceparent: tpA})
+		w.ready, w.observedGen = ready, genRead
+		return w
+	}
+	for name, staleReady := range stale {
+		for _, withReader := range []bool{true, false} {
+			suffix := "/without an API reader"
+			if withReader {
+				suffix = "/with an API reader"
+			}
+			tpOpts := func(tp *sdktrace.TracerProvider, w *digWorld, extra ...ReconcilerOption) []ReconcilerOption {
+				opts := append([]ReconcilerOption{WithTracerProvider(tp), WithTraceContinueWindow(0)}, extra...)
+				if withReader {
+					opts = append(opts, WithAPIReader(w.client()))
+				}
+				return opts
+			}
+			t.Run(name+"/the pass completes, Observe sets Ready"+suffix, func(t *testing.T) {
+				tp, _ := tracer(t)
+				w := newWorld(staleReady)
+				if err := w.run(t, genScript{observe: observeAs(readyAtThisSpec, true, true), opts: tpOpts(tp, w)}); err != nil {
+					t.Fatal(err)
+				}
+				if w.patches != 1 {
+					t.Fatalf("premise: %d marker patches, want 1", w.patches)
+				}
+				got := w.stored()
+				if !got.ready.Equal(readyAtThisSpec) || got.stamp != digestOf(got.anns) {
+					t.Errorf("Ready = %s/%s, stamp %q; want the provider's Ready and a fresh stamp", got.ready.Status, got.ready.Reason, got.stamp)
+				}
+			})
+			t.Run(name+"/the pass completes, Observe leaves Ready unset"+suffix, func(t *testing.T) {
+				tp, _ := tracer(t)
+				w := newWorld(staleReady)
+				ev := &eventCapture{}
+				silent := func(resource.Managed) (ExternalObservation, error) {
+					return ExternalObservation{ResourceExists: true, ResourceUpToDate: true}, nil
+				}
+				if err := w.run(t, genScript{observe: silent, opts: tpOpts(tp, w, WithRecorder(ev))}); err != nil {
+					t.Fatal(err)
+				}
+				if w.patches != 1 {
+					t.Fatalf("premise: %d marker patches, want 1", w.patches)
+				}
+				got := w.stored()
+				if got.ready.Reason != prv1.ReasonNotObserved || len(ev.withReason(ReasonReadyNotSetAfterObserve)) != 1 {
+					t.Errorf("Ready = %s/%s, events %v; want NotObserved and one ReadyNotSetAfterObserve", got.ready.Status, got.ready.Reason, ev.events)
+				}
+			})
+			t.Run(name+"/the pass defers before Connect"+suffix, func(t *testing.T) {
+				tp, _ := tracer(t)
+				g := newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: 1})
+				held, d := g.Acquire(context.Background(), "k")
+				if d != nil {
+					t.Fatal(d)
+				}
+				defer held()
+				w := newWorld(staleReady)
+				// Read already carrying the deferral's Synced: the deferral writes only if the
+				// reset is a change from the object as read, the marker's version move included.
+				w.synced = condPtr(prv1.ReconcileDeferred("reconciliation deferred: k is at its concurrency limit of 1 call(s); waiting for capacity; no server deadline was given"))
+				conn := &keyedConnector{key: func(resource.Managed) (string, error) { return "k", nil },
+					connect: func(context.Context, resource.Managed) (ExternalClient, error) {
+						return &ExternalClientFns{ObserveFn: func(_ context.Context, mg resource.Managed) (ExternalObservation, error) {
+							return observeAs(readyAtThisSpec, true, true)(mg)
+						}}, nil
+					}}
+				if err := w.run(t, genScript{connector: conn, opts: tpOpts(tp, w, WithRateLimitGovernor(g))}); err != nil {
+					t.Fatal(err)
+				}
+				if w.patches != 1 {
+					t.Fatalf("premise: %d marker patches, want 1", w.patches)
+				}
+				got := w.stored()
+				if !got.wrote {
+					t.Fatal("the deferral wrote no status: the stale Ready would stay in storage")
+				}
+				if got.ready.Reason != prv1.ReasonNotObserved || got.stamp != "" {
+					t.Errorf("Ready = %s/%s, stamp %q; want NotObserved and the digest cleared", got.ready.Status, got.ready.Reason, got.stamp)
+				}
+			})
+		}
 	}
 }
 

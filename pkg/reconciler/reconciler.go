@@ -1057,15 +1057,12 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 // reconcile span; externalCtx is the provider calls' context, with the external
 // timeout. The pass's own spans, events and the marker go through pass.
 func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Logger, managed resource.Managed, pass *tracePass, cup *credentialUsePass) (reconcile.Result, error) { //nolint:gocyclo // See note below.
-	// read is the object as the pass read it, taken before anything changes it (the pause
-	// handling, the Ready retraction, the policy reports), and only with a live reader or a
-	// governor. A status conflict's message compares the live object's status with it, and
-	// the governor's deferral reuses it as pristine (below): a copy taken later would hold
-	// the pass's own changes, and a deferral would compare the object with itself and skip
-	// a write it owes. A pass with both still takes one deep copy, unless the marker moved
-	// the version. With neither it takes none.
+	// read is the object as the pass read it, taken only with a live reader. A
+	// status conflict's message compares the live object's status with it, and
+	// the governor's deferral reuses it as pristine (below), so a pass with both
+	// still takes one deep copy, unless a write moved the version.
 	var read resource.Managed
-	if r.apiReader != nil || r.governor != nil {
+	if r.apiReader != nil {
 		read, _ = managed.DeepCopyObject().(resource.Managed)
 	}
 	// start is Ready and Synced as the pass read them. A policy report the
@@ -1180,14 +1177,6 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		return reconcile.Result{}, nil
 	}
 
-	// The runtime retracts its own Ready reasons when their cause is gone (unpaused, policy
-	// fixed): Ready resets to the NotObserved marker until Observe sets it, so the contract
-	// above applies unchanged, and a provider path that doesn't set Ready can't leave a stale
-	// ReconcilePaused or *PolicyInvalid next to a fresh stamp (a false red, or a false green).
-	// Only Ready's reason is checked: Synced uses the same strings legitimately. For every
-	// kind: one that opted in earlier may still carry one, and others never get them.
-	retractStaleRuntimeReady(managed)
-
 	// If managed resource has a deletion timestamp and and a deletion policy of
 	// Orphan, we do not need to observe the external resource before attempting
 	// to remove finalizer.
@@ -1239,8 +1228,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	// well under a second on live resources (#88), so the overwhelmingly common interruption is one where the external work actually completed.
 	// Credential-use's step 5 (design-credential-use-finalizer §8): hold what Connect will read,
 	// on every pass past the Orphan check, deletion passes included, before the governor's gate,
-	// so a deferred pass has already acquired. pristine is set below, after it, from the
-	// object as read.
+	// so a deferred pass has already acquired. pristine is taken below, after it.
 	// A holder being deleted that carries none of its owner finalizers has been finalized
 	// already: it isn't a user (§6.1), so there is nothing to protect, and a record it wrote
 	// would be ignored. Its pass skips Acquire (§8 step 5; the user's decision, 2026-11-22).
@@ -1265,10 +1253,11 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	}
 
 	// pristine is the object as read, so a deferral that would write it back
-	// unchanged can skip the status update. Used only with a governor. It is the copy
-	// taken at the top of the pass, so a change the pass made before the gate (the Ready
-	// retraction, say) is a change from it and gets written, unless the marker was
-	// written above: that write moved the version, and pristine must be the object after it.
+	// unchanged can skip the status update. Taken only with a governor. It's read when
+	// there is one, unless a write above moved the version (the marker, or the
+	// credential-use record's re-read): then pristine must be the object after it. Either
+	// way it is taken before the pass changes the object's status in memory, which is why
+	// the Ready retraction follows it.
 	var pristine resource.Managed
 	if r.governor != nil {
 		pristine = read
@@ -1276,6 +1265,20 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 			pristine, _ = managed.DeepCopyObject().(resource.Managed)
 		}
 	}
+
+	// The runtime retracts its own Ready reasons when their cause is gone (unpaused, policy
+	// fixed): Ready resets to the NotObserved marker until Observe sets it, so the contract
+	// above applies unchanged, and a provider path that doesn't set Ready can't leave a stale
+	// ReconcilePaused or *PolicyInvalid next to a fresh stamp (a false red, or a false green).
+	// Only Ready's reason is checked: Synced uses the same strings legitimately. For every
+	// kind: one that opted in earlier may still carry one, and others never get them.
+	//
+	// It sits here, after everything that writes or replaces the object before the gate, and
+	// right after pristine: the credential-use record's write re-reads the object and replaces
+	// managed, which would drop an earlier reset, and a pristine copy taken after the reset
+	// would make a deferral compare the object with itself and skip the write that persists it.
+	retractStaleRuntimeReady(managed)
+
 	// deferred ends a pass whose next external call the governor deferred.
 	deferred := func(d *ratelimit.Deferral) (reconcile.Result, error) {
 		cup.deferred = true
