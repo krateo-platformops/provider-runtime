@@ -685,6 +685,18 @@ After a successful `Update` the pass requeues after the poll interval (`1m` by
 default), unless the status write's own watch event brings the next pass sooner,
 so the field lags by up to one poll interval.
 
+Since v1.33.0 a pass can opt out of the record. A kind whose `Observe` can judge
+something other than the current spec (its clients are connected to a target the
+spec no longer names, the object is being deleted and the kind promises not to
+advance the generation while deleting, a drift path sets a not-`True` `Ready`
+without judging the spec) sets `ExternalObservation.GenerationNotObserved`. The
+runtime then records `observedGeneration` on no write of that pass: not the
+immediate status write, nor a write after `Create`, `Update` or `Delete`, nor a
+deferral or error path after `Observe`; the value stays where the last pass left
+it. The annotations digest is still stamped by its own rules. The default,
+false, is the rule above, and the field has no effect on a kind that doesn't
+implement `resource.GenerationObserver`.
+
 ## Opt in to status.observedAnnotationsDigest
 
 Since v1.31.0 the reconciler can also record, in

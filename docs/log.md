@@ -12,6 +12,27 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-06 — v1.33.0: ExternalObservation.GenerationNotObserved, a per-pass opt-out from recording observedGeneration
+- **`Observe` can now say that the pass's verdict doesn't describe the spec it
+  was given.** It sets `ExternalObservation.GenerationNotObserved`, and the
+  runtime then records `status.observedGeneration` on no write of that pass: the
+  immediate status write, a write after `Create`, `Update` or `Delete`, the
+  deferral after `Observe`, the deleting path and the error paths after
+  `Observe`. The value stays where the last pass left it. It changes the
+  `status.observedGeneration` field only; no condition, event, requeue or log
+  level differs.
+- **The annotations digest is still stamped.** `status.observedAnnotationsDigest`
+  follows the v1.31.0 rules (`judged`) whether or not the field is set.
+- **The default is unchanged.** Unset (false), every kind and every pass behaves
+  byte for byte as in v1.32.0, and the field has no effect on a kind that
+  doesn't implement `resource.GenerationObserver`.
+- **It is for a kind whose `Observe` can judge something other than the current
+  spec.** For example, external clients connected to a target the spec no longer
+  names, a deleting object under a kind that promises not to advance its
+  generation while deleting, or a drift path that sets a not-`True` `Ready`
+  without judging the spec. Only `Observe` knows which, so the signal is per
+  pass. Decided 2026-12-06.
+
 ## 2026-12-06 — plumbing v1.134.0 (no release)
 - **The plumbing dependency moves from v1.130.0 to v1.134.0.** Only its
   `conditions` package changed: `ReasonNotObserved` (v1.131.0), Ready=False
