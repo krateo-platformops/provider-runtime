@@ -1200,7 +1200,7 @@ func (p *protocol) beforeEstablish(ctx context.Context, obj metav1.Object, a Acq
 
 // establishCheck is one ref's turn in beforeEstablish: it reports whether it
 // wrote a hold, and whether the ref was found absent (by the read, or by the
-// A2). A carried ref that is Deleting, or gone, is recorded unheld and is
+// A2). A carried ref that is Deleting, or gone, is left in the record, not held, and is
 // never an error.
 func (p *protocol) establishCheck(ctx context.Context, cc callContexts, obj metav1.Object, ref Ref, carried bool, liveDisowned func(schema.GroupKind) (bool, error)) (wrote, gone bool, _ error) {
 	id := ref.ID()
@@ -1247,7 +1247,7 @@ func (p *protocol) establishCheck(ctx context.Context, cc callContexts, obj meta
 			// read and the write, isn't held, and a holder is never
 			// refused for it: a Terminating object stuck on another
 			// finalizer would block it for good. Nothing of it is
-			// protected from here on, as for any Deleting or Missing ref.
+			// protected from here on; no Unheld entry is written for it.
 			return false, class == ClassNotFound, nil
 		}
 		return false, false, fmt.Errorf("credential-use: holding %s before establishing (%s): %w", id, class, err)

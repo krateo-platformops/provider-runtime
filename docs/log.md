@@ -23,7 +23,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   that is absent is left in the record, a cross-namespace one is held only on a
   live consent, and a kind under Disown is not held (§6.7, §9.1; decided
   2026-12-06). It never refuses: a carried ref that is Deleting, or gone between the
-  read and the A2, is recorded unheld, so a holder with a Missing hop still
+  read and the A2, is left in the record, not held (no Unheld entry is written), so a holder with a Missing hop still
   establishes and a Terminating Secret stuck on another finalizer blocks none.
   A ref found absent is read again after any hold the check wrote later, so
   that §6.7's read is after the check's last A2. Channel: the owner finalizer on the holder and the finalizers on

@@ -3087,8 +3087,8 @@ nor reads it. So the check before `AddFinalizer` (§8, R6) reads every record
 ref the pass neither held nor read, and holds it with A2 if it exists (a ref in
 another namespace on a live consent, a kind under Disown not at all). One that is absent
 stays in the record. It never refuses: a carried ref that is Deleting, or gone
-between the read and the A2, is recorded unheld, as any Deleting or Missing ref
-is, so a Terminating object stuck on another finalizer can't block a holder
+between the read and the A2, is left in the record, not held (no Unheld entry is written for it),
+so a Terminating object stuck on another finalizer can't block a holder
 (other A2 errors, a conflict or a transport failure, still fail the check, as
 for any ref). The chain behind such a ref is the record's own, already carried
 (decided 2026-12-06; §6.7). The read that finds a ref absent must come after
