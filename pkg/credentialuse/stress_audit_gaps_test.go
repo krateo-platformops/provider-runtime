@@ -736,29 +736,28 @@ func TestAuditGapEstablishCarried(t *testing.T) {
 	}
 }
 
-// The ref a chained pass carries may be one that an earlier pass found absent
-// after the record named it, and that lost a conflict, so never established the
-// holder: CI run 146039224664. §6.7 asks that the ref was found absent by a
-// live read of some pass of the holder after the record began to name it, with
-// no live version of it since.
-func TestAuditGapEstablishCarriedAbsent(t *testing.T) {
+// The ref a chained pass carries may be one that an earlier pass named and
+// found absent, and that lost a conflict, so never established the holder: CI
+// run 146039224664. §6.7 asks for the establishing pass's own evidence: BeforeEstablish
+// reads each carried ref, so a read of the ref that answers not found, after the
+// pass's last A2, is what it has. An earlier pass's read is not: a ref that
+// came back since would have been held by no one.
+func TestAuditGapEstablishCarriedRead(t *testing.T) {
 	var (
 		t0 = stObj{"Target", "ns", "t0"}
 		t2 = stObj{"Target", "ns", "t2"}
 	)
 	for _, c := range []struct {
 		name string
-		// order: read, the earlier pass reads t0 absent after its A1 (or
-		// before: ahead); none: it doesn't read it. recreated: t0 is created
-		// again after that read.
-		order     string
-		recreated bool
-		want      []string
+		// reads: who reads t0 absent. earlier: an earlier pass, after its A1,
+		// and the establishing one doesn't; own: the establishing pass, after
+		// its last call; none: nobody.
+		reads string
+		want  []string
 	}{
-		{"absent by a read of an earlier pass, after the record named it", "after", false, nil},
-		{"absent by a read of an earlier pass, before the record named it", "before", false, []string{"ESTABLISHED-UNHELD"}},
-		{"absent by a read of an earlier pass, and created again since", "after", true, []string{"ESTABLISHED-UNHELD"}},
-		{"no pass read it", "none", false, []string{"ESTABLISHED-UNHELD"}},
+		{"absent by a read of an earlier pass only", "earlier", []string{"ESTABLISHED-UNHELD"}},
+		{"no pass read it", "none", []string{"ESTABLISHED-UNHELD"}},
+		{"absent by the establishing pass's own read after its last A2", "own", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b := newAuditRun(stressChained)
@@ -769,23 +768,20 @@ func TestAuditGapEstablishCarriedAbsent(t *testing.T) {
 			b.answer(w, answerStatus, "ut0")
 			absent := stCall{op: "get", obj: t0, notFound: true}
 			first := b.pass()
-			if c.order == "before" {
-				b.refused(first, absent)
-			}
 			b.a1(first, t0)
-			if c.order == "after" {
+			if c.reads == "earlier" {
 				b.refused(first, absent)
 			}
 			first.conflict = true // its next write lost to another's: it never establishes
 			b.end(first)
-			if c.recreated {
-				b.create(t0, "ut0b")
-			}
 			b.put(auditH, "uh", func(v *stVersion) { v.spec = "t2" })
 			p := b.pass()
 			b.a1(p, t0, t2)
 			b.refused(p, stCall{op: "get", obj: t2, notFound: true})
 			p.unheld[t2] = string(cu.ReasonMissing)
+			if c.reads == "own" {
+				b.refused(p, absent)
+			}
 			b.put(auditH, "uh", func(v *stVersion) { v.fins = []string{ownerFinalizer} })
 			b.end(p)
 			r := b.history().audit()

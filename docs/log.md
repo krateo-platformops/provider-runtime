@@ -22,15 +22,14 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   ref the pass neither held nor read, and holds it with A2 if it exists. One
   that is absent is left in the record, a cross-namespace one is held only on a
   live consent, and a kind under Disown is not held (§6.7, §9.1; decided
-  2026-12-06). It holds and never refuses, so a holder with a Missing hop still
-  establishes. Channel: the owner finalizer on the holder and the finalizers on
+  2026-12-06). It never refuses: a carried ref that is Deleting, or gone between the
+  read and the A2, is recorded unheld, so a holder with a Missing hop still
+  establishes and a Terminating Secret stuck on another finalizer blocks none. Channel: the owner finalizer on the holder and the finalizers on
   the carried refs; no condition, event, requeue or log change.
 - **Shipped since v1.22.0, inert unless a provider opts in.** Only a holder
   that names a chain (`Ref.Next`) can have an unfollowed hop, and production
   refuses chains; the established holders never reach the check.
-- **Two stress-audit fixes, test-only.** `ESTABLISHED-UNHELD` accepts a carried
-  ref that an earlier pass of the holder found absent after the record named
-  it, with no live version since. `HELD-WITHOUT-A2` judges a skip against each
+- **Stress-audit fix, test-only.** `HELD-WITHOUT-A2` judges a skip against each
   holder version the pass worked from, not only its last A1's.
 
 ## 2026-12-06 — v1.31.0: status.observedAnnotationsDigest, the annotations Ready was decided with

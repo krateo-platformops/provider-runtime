@@ -1214,6 +1214,14 @@ func (p *protocol) beforeEstablish(ctx context.Context, obj metav1.Object, a Acq
 		class, uid, err := p.write(ctx, cc, id, obj.GetNamespace())
 		if class != ClassNone {
 			done()
+			if u.carried && (class == ClassDeleting || class == ClassNotFound) {
+				// A carried ref that is being deleted, or went between the
+				// read and the write, isn't held, and a holder is never
+				// refused for it: a Terminating object stuck on another
+				// finalizer would block it for good. Nothing of it is
+				// protected from here on, as for any Deleting or Missing ref.
+				continue
+			}
 			return fmt.Errorf("credential-use: holding %s before establishing (%s): %w", id, class, err)
 		}
 		err = p.checkLine(cc, id, uid, obj.GetNamespace())

@@ -552,3 +552,40 @@ func TestALateA2IsReleased(t *testing.T) {
 	lined(t, idx, line, false)
 	stripped(t, ns, "s")
 }
+
+// A pass of one process holds a ref late, after another process's A1 dropped it
+// and that process's release ran (BeforeEstablish's A2 on a stale carried ref,
+// whose AddFinalizer then conflicts). The Secret then carries a finalizer no
+// record names, for a holder that exists and names another Secret. Nothing
+// enqueues its batch from the A2's side (enqueueBatch is cross-namespace only);
+// the protected informer's event for the finalizer's arrival does (OnUpdate,
+// informers.go), and the batch finds no user and releases it. The other Secret,
+// which the record names, stays held.
+func TestALateA2OnARefNoRecordNamesIsReleased(t *testing.T) {
+	cutest.Require(t, env)
+	for name, rig := range map[string]func(t *testing.T, idx string) *writeRig{
+		"per-name kinds, with the index": func(t *testing.T, idx string) *writeRig { return perNameRig(t, idx, nil, nil) },
+		"without an index": func(t *testing.T, _ string) *writeRig {
+			return newWriteRig(t, env.Config, cu.SharedOptions{}, nil, nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			idx, ns := indexNamespace(t), env.Namespace(t, "idx-stale")
+			createSecret(t, ns, "named")
+			createSecret(t, ns, "stale")
+			createWidget(t, ns, "w", "named")
+			r := rig(t, idx)
+			r.c.enqueue(widgetNN(ns, "w"))
+			established(t, ns, "named", "w")
+			if name != "without an index" {
+				// The line first, as beforeEstablish's ensure puts it before its A2.
+				line := secretLine(ns, "stale")
+				setIndexLines(t, idx, func(l []string) []string { return append(l, line) })
+			}
+			acquireAs(t, ns, "stale") // the late A2: no record of w names this Secret
+			cutest.Eventually(t, 2*time.Minute, notHeldFor(ns, "stale", ns))
+			stripped(t, ns, "stale")
+			cutest.Eventually(t, time.Minute, heldFor(ns, "named", ns))
+		})
+	}
+}

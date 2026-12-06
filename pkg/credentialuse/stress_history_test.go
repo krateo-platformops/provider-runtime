@@ -2394,7 +2394,9 @@ func (h *stHistory) auditEstablished(r *stReport) {
 // the holder had a successful A2 on ref, after the record began to name it,
 // without a version between that doesn't, and before the finalizer was written
 // as cur. A pass that merely keeps an entry of the record it found (acquire's
-// unfollowed case, §9.1) has none of its own to show, and needs none.
+// unfollowed case, §9.1) has no A2 of its own to show, but an earlier one's
+// counts. A ref no pass wrote is the establishing pass's to read, by
+// BeforeEstablish's check (unestablished).
 //
 // After and before are by revisions, an A2 that wrote nothing by the clock: its
 // answer is another write's version (noop). The record's run starts at the
@@ -2438,29 +2440,6 @@ func (h *stHistory) namedSince(holder stObj, cur stVersion, ref stObj) (named st
 	return named, from, true
 }
 
-// foundAbsentSince is §6.7's second alternative, from a pass other than the
-// one that establishes (whose own read is unestablished's, and must come after
-// its last A2): some earlier pass of the holder had a live read of ref answer
-// not found, after the record began to name it and before the finalizer was
-// written as cur, and the watch delivered no live version of ref between that
-// read and cur. A pass that keeps an entry of the record it found (acquire's
-// unfollowed case, §9.1) has no read of its own to show, and needs none; the
-// pass that read it absent may be one that lost a conflict and never
-// established the holder.
-func (h *stHistory) foundAbsentSince(p *stPass, cur stVersion, ref stObj) bool {
-	holder := p.holder
-	_, from, ok := h.namedSince(holder, cur, ref)
-	if !ok {
-		return false
-	}
-	return slices.ContainsFunc(h.callsOn(ref, func(c stCall) bool {
-		return c.op == "get" && c.notFound && c.pass != p.id && h.passes[c.pass] != nil && h.passes[c.pass].holder == holder &&
-			c.start.After(from) && c.end.Before(cur.at)
-	}), func(c stCall) bool {
-		return !slices.ContainsFunc(h.objs[ref], func(v stVersion) bool { return !v.gone && v.at.After(c.start) && v.at.Before(cur.at) })
-	})
-}
-
 // unestablished is why p may not establish its holder as version cur, or "".
 //
 // It is for holders of one ref, as the stress's are. With two, the second's A2
@@ -2478,7 +2457,7 @@ func (h *stHistory) unestablished(r *stReport, p *stPass, cur stVersion) string 
 		if slices.Contains(p.held, ref) || len(h.callsOf(p, func(c stCall) bool { return c.op == "a2" && c.ok() && c.obj == ref })) > 0 {
 			continue
 		}
-		if h.wroteSince(p.holder, cur, ref) || h.foundAbsentSince(p, cur, ref) {
+		if h.wroteSince(p.holder, cur, ref) {
 			r.counts[countCarried]++
 			continue
 		}

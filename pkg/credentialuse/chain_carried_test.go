@@ -2,10 +2,12 @@ package credentialuse
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
@@ -121,9 +123,64 @@ func TestBeforeEstablishHoldsACarriedRef(t *testing.T) {
 		}
 	})
 
-	t.Run("an established holder: acquire reads and writes nothing of it, and the caller's gate keeps BeforeEstablish away", func(t *testing.T) {
+	t.Run("a carried ref that is Deleting: recorded, never refused, not held", func(t *testing.T) {
+		r, _ := chainRig(t)
+		a := carriedRig(t, r, false, func(r *rig) {
+			must(r.m.Create(targetKey("t0"), metav1.ObjectMeta{Finalizers: []string{"example.com/keep"}}))
+			must(r.m.Delete(targetKey("t0")))
+		})
+		if !slices.Contains(a.carried, t0ID) {
+			t.Fatalf("carried = %v, want %v", a.carried, t0ID)
+		}
+		if err := r.p.beforeEstablish(ctx, r.get(t, widgetKey("ns", "h")), a); err != nil {
+			t.Fatalf("beforeEstablish = %v, want none: a Terminating ref stuck on another finalizer must not block a holder", err)
+		}
+		if hasFinalizer(r.get(t, targetKey("t0")), fNS) {
+			t.Error("a Deleting ref was held")
+		}
+		if got := chainRecord(t, r, "h"); !slices.Contains(got, t0ID) {
+			t.Errorf("record = %v lost the carried ref", got)
+		}
+	})
+
+	t.Run("a carried ref that goes between the read and the A2: recorded, never refused", func(t *testing.T) {
 		r, fc := chainRig(t)
-		a := carriedRig(t, r, true, func(r *rig) { r.target(fc, "t0", "Secret", "s0") })
+		a := carriedRig(t, r, false, func(r *rig) { r.target(fc, "t0", "Secret", "s0") })
+		r.srv.before = func(op, kind, name string) error {
+			if op == "patch" && kind == "Target" && name == "t0" {
+				return apierrors.NewNotFound(schema.GroupResource{Group: targetGK.Group, Resource: "targets"}, "t0")
+			}
+			return nil
+		}
+		if err := r.p.beforeEstablish(ctx, r.get(t, widgetKey("ns", "h")), a); err != nil {
+			t.Fatalf("beforeEstablish = %v, want none: the ref went, so there is nothing to hold", err)
+		}
+		if got := chainRecord(t, r, "h"); !slices.Contains(got, t0ID) {
+			t.Errorf("record = %v lost the carried ref", got)
+		}
+	})
+
+	t.Run("a carried ref whose A2 fails otherwise: the error stays", func(t *testing.T) {
+		r, fc := chainRig(t)
+		a := carriedRig(t, r, false, func(r *rig) { r.target(fc, "t0", "Secret", "s0") })
+		r.srv.before = func(op, kind, name string) error {
+			if op == "patch" && kind == "Target" && name == "t0" {
+				return errors.New("refused")
+			}
+			return nil
+		}
+		if err := r.p.beforeEstablish(ctx, r.get(t, widgetKey("ns", "h")), a); err == nil {
+			t.Fatal("beforeEstablish = nil, want the A2's error")
+		}
+	})
+
+	// BeforeEstablish is reached only through reconciler.go's gate, which
+	// runs it while IsEstablished is false (IsEstablished is pinned in
+	// decide_test.go). This pins the other half, at acquire: a pass of an
+	// established holder reads and writes nothing of a ref that was carried.
+	t.Run("an established holder's acquire makes no calls on the carried ref", func(t *testing.T) {
+		r, fc := chainRig(t)
+		carriedRig(t, r, true, func(r *rig) { r.target(fc, "t0", "Secret", "s0") })
 		for _, c := range r.srv.calls {
 			if strings.Contains(c, "Target/t0") {
 				t.Errorf("a pass of an established holder called %q", c)
@@ -132,7 +189,6 @@ func TestBeforeEstablishHoldsACarriedRef(t *testing.T) {
 		if hasFinalizer(r.get(t, targetKey("t0")), fNS) {
 			t.Error("a pass of an established holder held a carried ref")
 		}
-		_ = a
 	})
 }
 
