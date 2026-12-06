@@ -74,15 +74,9 @@ func markNotObserved(mg resource.Managed, err error) {
 // parse (the caller has passed the pause check), and the reasons are
 // ReconcilePaused, ManagementPolicyInvalid and DeletionPolicyInvalid. Ready
 // changes without a verdict, so the digest is cleared by writeStatus unless
-// Observe sets Ready.
-//
-// Why a skipped write is safe: a governor deferral before Observe whose
-// pristine copy was taken after this reset sees no change and skips the status
-// write, so the reset isn't persisted and the stale Ready stays in storage with
-// its OLD stamp. That is a consistent pair, not a false verdict: unpausing or
-// fixing a policy is an edit of a judged annotation, so the stored stamp
-// differs from the digest of the live annotations, and a reader sees "in
-// progress" until a pass that Observes writes the real Ready.
+// Observe sets Ready. A governor deferral before Observe still writes the reset:
+// the deferral's pristine copy is the object as read (see reconcile), not one
+// taken after this.
 func retractStaleRuntimeReady(managed resource.Managed) {
 	switch managed.GetCondition(prv1.TypeReady).Reason {
 	case prv1.ReasonReconcilePaused, prv1.ReasonManagementPolicyInvalid, prv1.ReasonDeletionPolicyInvalid:

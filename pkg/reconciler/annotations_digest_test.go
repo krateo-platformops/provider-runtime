@@ -12,7 +12,6 @@ package reconciler
 
 import (
 	"context"
-	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -48,13 +47,12 @@ type digStatus struct {
 }
 
 func (m *digManaged) GetObjectKind() schema.ObjectKind { return schema.EmptyObjectKind }
+// DeepCopyObject copies as generated code does, so a time keeps its monotonic
+// reading: a JSON round trip drops it, and a copy would then never DeepEqual
+// the object it was taken from (the governor's pristine comparison needs it to).
 func (m *digManaged) DeepCopyObject() runtime.Object {
-	out := &digManaged{}
-	j, err := json.Marshal(m)
-	if err != nil {
-		panic(err)
-	}
-	_ = json.Unmarshal(j, out)
+	out := &digManaged{ObjectMeta: *m.ObjectMeta.DeepCopy(), Status: m.Status}
+	out.Status.Conditions = append([]prv1.Condition(nil), m.Status.Conditions...)
 	return out
 }
 func (m *digManaged) GetCondition(ct prv1.ConditionType) prv1.Condition {
@@ -99,6 +97,8 @@ type digWorld struct {
 	// finalizer's removal.
 	deleting  bool
 	removeErr error
+	// synced, when set, is the Synced condition the object is read with.
+	synced *prv1.Condition
 }
 
 func newDigWorld(kind digKind, anns map[string]string) *digWorld {
@@ -135,6 +135,9 @@ func (w *digWorld) client() *test.MockClient {
 				o.Status.ObservedGeneration = w.observedGen
 				o.Status.ObservedAnnotationsDigest = w.stamp
 				o.SetConditions(w.ready)
+				if w.synced != nil {
+					o.SetConditions(*w.synced)
+				}
 			case *genManaged:
 				o.ObjectMeta = om
 				o.Status.ObservedGeneration = w.observedGen
@@ -643,31 +646,54 @@ func TestRuntimeReadyReasonsAreRetracted(t *testing.T) {
 	})
 
 	// The reset is a Ready that changed without a verdict: a pre-Observe deferral after it clears the stamp.
-	t.Run("reset then a pre-Observe deferral clears the digest", func(t *testing.T) {
-		g := newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: 2})
-		g.Observe(context.Background(), ratelimit.Signal{Key: "k", Throttled: true, RetryAfter: time.Minute})
-		w := newDigWorld(digOpted, map[string]string{keyAnnotation: "k"})
-		w.ready = prv1.ReadyDeletionPolicyInvalid("m")
-		conn := &keyedConnector{key: func(resource.Managed) (string, error) { return "k", nil },
-			connect: func(context.Context, resource.Managed) (ExternalClient, error) {
-				return &ExternalClientFns{ObserveFn: func(_ context.Context, mg resource.Managed) (ExternalObservation, error) {
-					return observeAs(readyAtThisSpec, true, true)(mg)
-				}}, nil
-			}}
-		if err := w.run(t, genScript{connector: conn, opts: []ReconcilerOption{WithRateLimitGovernor(g), WithAPIReader(w.client())}}); err != nil {
-			t.Fatal(err)
+	// Both with and without an API reader: pristine, which decides whether a deferral owes a
+	// write, is the object as read in either configuration, never one taken after the reset.
+	for _, withReader := range []bool{true, false} {
+		name := "reset then a pre-Observe deferral writes it and clears the digest"
+		if withReader {
+			name += "/with an API reader"
+		} else {
+			name += "/without an API reader"
 		}
-		got := w.stored()
-		if !got.wrote {
-			t.Fatal("the deferral wrote no status")
-		}
-		if got.stamp != "" {
-			t.Errorf("stamp = %q, want it cleared: Ready was reset without a verdict", got.stamp)
-		}
-		if got.ready.Reason != prv1.ReasonNotObserved {
-			t.Errorf("Ready reason = %s, want NotObserved", got.ready.Reason)
-		}
-	})
+		t.Run(name, func(t *testing.T) {
+			// At capacity: the key's only slot is taken, so the deferral's Synced message
+			// is the same on every pass.
+			g := newGovernor(t, ratelimit.Options{MaxConcurrentReconciles: 1})
+			held, d := g.Acquire(context.Background(), "k")
+			if d != nil {
+				t.Fatal(d)
+			}
+			defer held()
+			w := newDigWorld(digOpted, map[string]string{keyAnnotation: "k"})
+			w.ready = prv1.ReadyDeletionPolicyInvalid("m")
+			conn := &keyedConnector{key: func(resource.Managed) (string, error) { return "k", nil },
+				connect: func(context.Context, resource.Managed) (ExternalClient, error) {
+					return &ExternalClientFns{ObserveFn: func(_ context.Context, mg resource.Managed) (ExternalObservation, error) {
+						return observeAs(readyAtThisSpec, true, true)(mg)
+					}}, nil
+				}}
+			opts := []ReconcilerOption{WithRateLimitGovernor(g)}
+			if withReader {
+				opts = append(opts, WithAPIReader(w.client()))
+			}
+			// The object is read already carrying this deferral's Synced, so the deferral
+			// writes only if the reset (not its Synced) is a change from the object as read.
+			w.synced = condPtr(prv1.ReconcileDeferred("reconciliation deferred: k is at its concurrency limit of 1 call(s); waiting for capacity; no server deadline was given"))
+			if err := w.run(t, genScript{connector: conn, opts: opts}); err != nil {
+				t.Fatal(err)
+			}
+			got := w.stored()
+			if !got.wrote {
+				t.Fatal("the deferral wrote no status")
+			}
+			if got.stamp != "" {
+				t.Errorf("stamp = %q, want it cleared: Ready was reset without a verdict", got.stamp)
+			}
+			if got.ready.Reason != prv1.ReasonNotObserved {
+				t.Errorf("Ready reason = %s, want NotObserved", got.ready.Reason)
+			}
+		})
+	}
 }
 
 // TestAnnotationsDigestPolicyInvalidOnADeletingObject pins the decided

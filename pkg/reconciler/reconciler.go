@@ -1057,12 +1057,15 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 // reconcile span; externalCtx is the provider calls' context, with the external
 // timeout. The pass's own spans, events and the marker go through pass.
 func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Logger, managed resource.Managed, pass *tracePass, cup *credentialUsePass) (reconcile.Result, error) { //nolint:gocyclo // See note below.
-	// read is the object as the pass read it, taken only with a live reader. A
-	// status conflict's message compares the live object's status with it, and
-	// the governor's deferral reuses it as pristine (below), so a pass with both
-	// still takes one deep copy, unless the marker moved the version.
+	// read is the object as the pass read it, taken before anything changes it (the pause
+	// handling, the Ready retraction, the policy reports), and only with a live reader or a
+	// governor. A status conflict's message compares the live object's status with it, and
+	// the governor's deferral reuses it as pristine (below): a copy taken later would hold
+	// the pass's own changes, and a deferral would compare the object with itself and skip
+	// a write it owes. A pass with both still takes one deep copy, unless the marker moved
+	// the version. With neither it takes none.
 	var read resource.Managed
-	if r.apiReader != nil {
+	if r.apiReader != nil || r.governor != nil {
 		read, _ = managed.DeepCopyObject().(resource.Managed)
 	}
 	// start is Ready and Synced as the pass read them. A policy report the
@@ -1236,7 +1239,8 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	// well under a second on live resources (#88), so the overwhelmingly common interruption is one where the external work actually completed.
 	// Credential-use's step 5 (design-credential-use-finalizer §8): hold what Connect will read,
 	// on every pass past the Orphan check, deletion passes included, before the governor's gate,
-	// so a deferred pass has already acquired. pristine is taken below, after it.
+	// so a deferred pass has already acquired. pristine is set below, after it, from the
+	// object as read.
 	// A holder being deleted that carries none of its owner finalizers has been finalized
 	// already: it isn't a user (§6.1), so there is nothing to protect, and a record it wrote
 	// would be ignored. Its pass skips Acquire (§8 step 5; the user's decision, 2026-11-22).
@@ -1250,7 +1254,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	}
 
 	// The marker the decision says to write now (its window closed, or the window is 0): past the
-	// pause and Orphan checks, before anything acts and before pristine is taken (§6.2).
+	// pause and Orphan checks, before anything acts and before pristine is set (§6.2).
 	if res, stop := r.writeMarkerIf(ctx, log, managed, pass, tracing.Now); stop {
 		return res, nil
 	}
@@ -1261,9 +1265,10 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	}
 
 	// pristine is the object as read, so a deferral that would write it back
-	// unchanged can skip the status update. Taken only with a governor.
-	// It's read when there is one, unless the marker was written above: that
-	// write moved the version, and pristine must be the object after it.
+	// unchanged can skip the status update. Used only with a governor. It is the copy
+	// taken at the top of the pass, so a change the pass made before the gate (the Ready
+	// retraction, say) is a change from it and gets written, unless the marker was
+	// written above: that write moved the version, and pristine must be the object after it.
 	var pristine resource.Managed
 	if r.governor != nil {
 		pristine = read
