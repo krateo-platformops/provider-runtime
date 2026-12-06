@@ -3091,7 +3091,10 @@ between the read and the A2, is recorded unheld, as any Deleting or Missing ref
 is, so a Terminating object stuck on another finalizer can't block a holder
 (other A2 errors, a conflict or a transport failure, still fail the check, as
 for any ref). The chain behind such a ref is the record's own, already carried
-(decided 2026-12-06; §6.7). A late A2 on a carried ref that another process
+(decided 2026-12-06; §6.7). The read that finds a ref absent must come after
+the check's last A2 (§6.7), and a hold written for a later ref is such an A2,
+so the refs found absent are read again after it, until a round writes
+nothing. A late A2 on a carried ref that another process
 has since dropped is a hold no record names: the protected informer's event
 for its finalizer enqueues the batch, which finds no user and releases it
 (§10.2).

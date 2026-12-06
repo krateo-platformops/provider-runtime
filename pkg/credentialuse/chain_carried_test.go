@@ -123,6 +123,45 @@ func TestBeforeEstablishHoldsACarriedRef(t *testing.T) {
 		}
 	})
 
+	// §6.7: a ref found absent is read after the pass's last A2. Here the
+	// Missing hop t0 is read first, then the carried t2 is held, and the A2 is
+	// later than that read: t0 is read again.
+	t.Run("a ref found absent is read again after a later hold", func(t *testing.T) {
+		r, fc := chainRig(t)
+		h := r.holder(t, "h", false)
+		if _, err := r.p.acquire(ctx, h, []Ref{targetRef("t2")}); err != nil {
+			t.Fatal(err)
+		}
+		r.target(fc, "t2", "Secret", "s2")
+		r.srv.calls = nil
+		a, err := r.p.acquire(ctx, r.get(t, widgetKey("ns", "h")), []Ref{targetRef("t0")})
+		if err != nil || a.MustNotConnect || len(a.Unheld) != 1 || a.Unheld[0].Reason != ReasonMissing {
+			t.Fatalf("acquire = %+v, %v", a, err)
+		}
+		if !slices.Contains(a.carried, targetID("t2")) {
+			t.Fatalf("carried = %v, want t2", a.carried)
+		}
+		r.srv.calls = nil
+		if err := r.p.beforeEstablish(ctx, r.get(t, widgetKey("ns", "h")), a); err != nil {
+			t.Fatalf("beforeEstablish = %v", err)
+		}
+		lastGet, lastPatch := -1, -1
+		for i, c := range r.srv.calls {
+			switch c {
+			case "get Target/t0":
+				lastGet = i
+			case "patch Target/t2":
+				lastPatch = i
+			}
+		}
+		if lastPatch < 0 || lastGet < lastPatch {
+			t.Errorf("calls %v: the absent t0 was not read after the last A2 (patch at %d, get at %d)", r.srv.calls, lastPatch, lastGet)
+		}
+		if !hasFinalizer(r.get(t, targetKey("t2")), fNS) {
+			t.Error("the carried t2 isn't held")
+		}
+	})
+
 	t.Run("a carried ref that is Deleting: recorded, never refused, not held", func(t *testing.T) {
 		r, _ := chainRig(t)
 		a := carriedRig(t, r, false, func(r *rig) {
