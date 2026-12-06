@@ -12,7 +12,7 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
-## 2026-12-05 — v1.30.0: status.observedGeneration, the generation Ready describes
+## 2026-12-06 — v1.30.0: status.observedGeneration, the generation Ready describes
 - **What is written, and when.** `status.observedGeneration` (`int64`, omitted
   when zero), on a kind that implements `resource.GenerationObserver`. The
   reconciler sets it to the `metadata.generation` the pass read at its start, on
