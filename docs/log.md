@@ -51,6 +51,28 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   forever behind a current refusal. Decided 2026-12-07
   (provider-runtime#188).
 
+## 2026-12-07 — docs: CreateWithheldByPolicy clears by metadata or outside (no release)
+- **`Ready=False/CreateWithheldByPolicy` is now `clearsBy: "undetermined"`
+  in `docs/ready-reasons.json`, with routes `metadata` and `outside`.** It was
+  `outside`, chosen in v1.29.0, before `metadata` existed; the
+  `krateo.io/management-policy` annotation edit is `metadata` since v1.31.0.
+- **The routes.** `metadata`: a person edits the `krateo.io/management-policy`
+  annotation to allow Create. `outside`: the external resource comes to exist
+  outside Krateo and the next `Observe` finds it, the expected route under an
+  observe-only policy. A new top-level `_undetermined` object carries them,
+  keyed `Ready/CreateWithheldByPolicy`, with a `why`.
+- **Why now.** unstructured-runtime and core-provider declare `metadata` today,
+  and plumbing's registry wants one answer per reason across writers.
+- **The schema test accepts `undetermined`.** Only with an `_undetermined` entry
+  for the row, of at least two distinct routes sorted ascending, each one of
+  `controller`, `spec`, `metadata` or `outside`, and a non-empty `why`. An entry
+  no row uses, or a row without an entry, fails. The plumbing-table test checks
+  an undetermined row by its routes: all terminal-class (`outside`, `metadata`)
+  at status False means it must be in `TerminalReadyReasons`; a mix of terminal
+  and converging routes fails, so it is decided on purpose.
+- **No runtime behaviour changes** (no condition, event, requeue or log level
+  differs), and it ships with the next release. Decided 2026-12-07.
+
 ## 2026-12-07 — v1.33.0: ExternalObservation.GenerationNotObserved, a per-pass opt-out from recording observedGeneration
 - **`Observe` can now say that the pass's verdict doesn't describe the spec it
   was given.** It sets `ExternalObservation.GenerationNotObserved`, and the
