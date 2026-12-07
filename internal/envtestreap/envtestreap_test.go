@@ -1,4 +1,4 @@
-// The first test is copied from krateo-platformops/core-provider@ab41534c
+// The first test is copied from krateo-platformops/core-provider@1a52a40d
 // go/core-provider/internal/envtestreap, with its bystander reaped so that the
 // test observes a real death; the second replaces core-provider's site check
 // with one for this module.

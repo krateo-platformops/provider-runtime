@@ -1,4 +1,4 @@
-// Copied from krateo-platformops/core-provider@ab41534c go/core-provider/internal/envtestreap; keep in sync.
+// Copied from krateo-platformops/core-provider@1a52a40d go/core-provider/internal/envtestreap; keep in sync.
 // Adapted: no build tag; needAssets skips (fails under CI) when KUBEBUILDER_ASSETS is unset.
 
 package envtestreap
