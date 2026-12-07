@@ -729,6 +729,21 @@ records the generation too (`Ready` isn't `True`); a kind that promises not to
 advance its generation while deleting must set `GenerationNotObserved` on that
 observation.
 
+`Observe` must not change the managed object's `metadata.resourceVersion` or
+`metadata.generation` (decided 2026-12-07). It may read the live object, but
+copying a fresh read over `managed` (`fresh.DeepCopyInto(managed)`) replaces
+both. The status write carries `managed`'s `resourceVersion` as its
+optimistic-concurrency precondition, and the runtime records the generation it
+read at the start of the pass. With the metadata kept, a stale cache makes the
+write a Conflict: nothing is persisted, the pass ends and the item is requeued,
+and the next pass records the right generation. With the metadata replaced by a
+live read, the write succeeds against the live `resourceVersion` beside the
+pass-start generation, so a `Ready` about a newer spec is persisted next to an
+older `observedGeneration`. A provider that wants a fresher view than the cache
+reads live to judge, leaves `managed`'s metadata alone, and lets the
+conflict-and-requeue handle the lag. Late-initializing spec fields
+(`ResourceLateInitialized`) and setting conditions stay allowed.
+
 ## Opt in to status.observedAnnotationsDigest
 
 Since v1.31.0 the reconciler can also record, in

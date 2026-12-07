@@ -12,6 +12,27 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-07 — docs: Observe must not change managed's resourceVersion or generation (no release)
+- **`ExternalClient.Observe` may read the live object, but must not change the
+  managed object's `metadata.resourceVersion` or `metadata.generation`**, for
+  example by copying a fresh read over it with `DeepCopyInto`. Documented in the
+  `Observe` contract and in the observedGeneration section of
+  [configuration](./configuration.md). Decided 2026-12-07.
+- **Why: the conflict precondition and the observedGeneration pairing.** The
+  status write carries `managed`'s `resourceVersion` as its optimistic-concurrency
+  precondition, and the runtime records the generation read at the start of the
+  pass. Metadata kept: a stale cache makes the write a Conflict, nothing is
+  persisted, `statusConflict` ends the pass and the item is requeued; the next
+  pass records the right generation. Metadata replaced by a live read: the write
+  succeeds and persists a `Ready` about a newer spec beside an older
+  `observedGeneration`.
+- **Still allowed:** late-initializing spec fields (`ResourceLateInitialized`)
+  and setting conditions. A provider that wants a fresher view reads live to
+  judge and leaves `managed`'s metadata alone.
+- **It changes no runtime behaviour and ships with the next release.** Docs and a
+  comment only; the v1.30.0 rule (never a generation read later in the pass)
+  stays.
+
 ## 2026-12-07 — v1.34.0: a ReadyAssessed Observe error is a judged pass
 - **For a kind that records `status.observedGeneration` or
   `status.observedAnnotationsDigest`, an `Observe` error wrapped with

@@ -324,6 +324,18 @@ type ExternalClient interface {
 	// automatically persisted unless ResourceLateInitialized is true - see
 	// ResourceLateInitialized for more detail.
 	//
+	// Observe may read the live object from the API server, but it must not
+	// change the supplied Managed resource's metadata.resourceVersion or
+	// metadata.generation (for example by copying a fresh read over it with
+	// DeepCopyInto). The status write carries that resourceVersion as its
+	// optimistic-concurrency precondition, and the runtime records the
+	// generation it read at the start of the pass. If metadata is kept, a stale
+	// cache makes the write a Conflict: nothing is persisted and the item is
+	// requeued, and the next pass records the right generation. If a live read
+	// replaces metadata, the write succeeds and persists a Ready about a newer
+	// spec beside an older observedGeneration. Late-initializing spec fields
+	// and setting conditions stay allowed.
+	//
 	// When the external resource does not exist, return ResourceExists: false
 	// with a nil error. An error ends the reconcile before Create and before
 	// an unresolved create handshake can be resolved, which needs Observe's
