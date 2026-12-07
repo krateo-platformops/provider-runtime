@@ -1,4 +1,4 @@
-// Copied from krateo-platformops/core-provider@ab41534c go/core-provider/internal/envtestreap; keep in sync.
+// Copied from krateo-platformops/core-provider@1a52a40d go/core-provider/internal/envtestreap; keep in sync.
 
 // Package envtestreap starts an envtest.Environment and guarantees that its
 // kube-apiserver and etcd do not outlive the test binary, whatever kills it.

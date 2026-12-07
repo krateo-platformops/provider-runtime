@@ -25,7 +25,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 - **Why:** orphaned kube-apiserver and etcd processes were found on 2026-12-07
   (#191).
 - **Source:** copied from `core-provider` `internal/envtestreap` at
-  `ab41534c` (core-provider#866), as that package is designed to be copied per
+  `1a52a40d` (core-provider#866 and its follow-up), as that package is designed to be copied per
   module; only the header and a developer paragraph in the package doc differ.
 - **It changes no library API or behaviour.** The package is
   `internal/`, test and `hack` code only.
