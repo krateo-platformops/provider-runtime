@@ -12,7 +12,7 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
-## 2026-12-06 — v1.33.0: ExternalObservation.GenerationNotObserved, a per-pass opt-out from recording observedGeneration
+## 2026-12-07 — v1.33.0: ExternalObservation.GenerationNotObserved, a per-pass opt-out from recording observedGeneration
 - **`Observe` can now say that the pass's verdict doesn't describe the spec it
   was given.** It sets `ExternalObservation.GenerationNotObserved`, and the
   runtime then records `status.observedGeneration` on no write of that pass: the
