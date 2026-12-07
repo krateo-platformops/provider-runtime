@@ -12,6 +12,38 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-07 — v1.34.0: a ReadyAssessed Observe error is a judged pass
+- **For a kind that records `status.observedGeneration` or
+  `status.observedAnnotationsDigest`, an `Observe` error wrapped with
+  `ReadyAssessed` is now a judged pass.** The runtime stamps the digest and
+  records the generation under the v1.30.0 rule: when `Ready` isn't `True`, when
+  it is `True` and the returned observation is up to date, or when the reason is
+  `UpdateWithheldByPolicy`, and never when `GenerationNotObserved` is set. It
+  changes the `status.observedGeneration` and `status.observedAnnotationsDigest`
+  fields only; `Ready` stays as the provider set it, `Synced` is still
+  `ReconcileError`, the error is still returned, the requeue is the one of an
+  error, and no event or log level differs.
+- **Only `ResourceUpToDate` and `GenerationNotObserved` are read from the
+  observation returned with the error.** Its other fields are ignored, and no
+  `Create`, `Update` or `Delete` runs on that pass. An empty observation records
+  the generation only when `Ready` isn't `True`.
+- **Unchanged:** a `Connect` error, `ReadyAssessed` or not (it returns no
+  observation), an `Observe` error that isn't `ReadyAssessed` (no generation; the
+  digest is cleared when `Ready` changed, left when it didn't), and every kind
+  that is neither a `GenerationObserver` nor an `AnnotationsDigestObserver`.
+- **What the earlier entries now read differently.** The v1.30.0 and v1.31.0
+  entries and the digest table of "what is stamped" say a pass whose `Observe`
+  errors records no generation and clears the digest when `Ready` changed. That
+  holds for an unwrapped error only; a `ReadyAssessed` one now takes the
+  `Observe`-returned-without-error row. The v1.33.0 note that
+  `GenerationNotObserved` has no effect on an `Observe` error now applies to
+  unwrapped errors only.
+- **Why.** A provider that refuses a spec sets a real `Ready` verdict about the
+  current spec and returns `ReadyAssessed(err)`. Treated as unjudged, the pass
+  recorded no generation and cleared the digest, so `observedGeneration` lagged
+  forever behind a current refusal. Decided 2026-12-07
+  (provider-runtime#188).
+
 ## 2026-12-07 — v1.33.0: ExternalObservation.GenerationNotObserved, a per-pass opt-out from recording observedGeneration
 - **`Observe` can now say that the pass's verdict doesn't describe the spec it
   was given.** It sets `ExternalObservation.GenerationNotObserved`, and the

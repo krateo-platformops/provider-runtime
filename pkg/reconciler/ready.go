@@ -25,6 +25,14 @@ func (e *readyAssessedError) Unwrap() error { return e.err }
 // reports err as a ReconcileError. See the Ready contract on
 // ExternalClient.Observe.
 //
+// On an Observe error, the pass is also judged (v1.34.0): for a kind that
+// records observedGeneration or the annotations digest, the runtime reads
+// ResourceUpToDate and GenerationNotObserved from the observation returned with
+// the error (its other fields are ignored), stamps the digest, and records the
+// generation under the usual rule; an empty observation records it only when
+// Ready is not True. No Create, Update or Delete runs. A Connect error returns
+// no observation and stays unjudged.
+//
 // Wrap only when the provider really set Ready on this call. An error that
 // means "I could not tell" must not be wrapped: there Ready=NotObserved is the
 // truthful answer.
