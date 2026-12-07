@@ -184,7 +184,10 @@ so the two runtimes give every value the same meaning
 - **A withheld verb is reported on Ready** (D4). The reconciler writes it,
   for every provider, after `Observe`:
   - An absent resource whose create is withheld reads
-    `Ready=False/CreateWithheldByPolicy`: only a human changes it. Synced is
+    `Ready=False/CreateWithheldByPolicy`: only a human changes it, either by
+    editing the `krateo.io/management-policy` annotation to allow Create or by
+    creating the external resource outside Krateo, which the next `Observe`
+    finds (the expected route under an observe-only policy). Synced is
     `True`, except under an observe-only policy, where the pass is a
     `ReconcileError` with an `ExternalResourceAbsentUnderPolicy` Warning event.
     That error wraps `reconciler.ErrCreateWithheldByPolicy` (v1.25.0; test it
@@ -199,10 +202,14 @@ so the two runtimes give every value the same meaning
   name `provider-runtime` as `writer`). Read it at a
   release tag; a test fails when a Ready constructor and the file disagree.
   `clearsBy` says what ends the state: `controller`, the controller clears it
-  on a later pass; `outside`, something other than the object's spec, changed
-  by a person (for example the `krateo.io/management-policy` annotation, or the
-  external resource itself); `spec`, the object's own spec must change;
-  `deliberate`, an owner-chosen resting state.
+  on a later pass; `outside`, something other than the object's spec changes:
+  the external resource itself or another system; `metadata`, an edit of a
+  judged annotation on the object, such as `krateo.io/management-policy`
+  (since v1.31.0); `spec`, the object's own spec must change; `deliberate`, an
+  owner-chosen resting state; `undetermined`, more than one route clears it,
+  and the file's top-level `_undetermined` object lists them, keyed
+  `<Type>/<Reason>`, with a `why`. `CreateWithheldByPolicy` is `undetermined`:
+  `metadata` or `outside`.
 - **An annotation that doesn't parse is reported on Synced** (D2), over the
   pass's own outcome: `Synced=False/ManagementPolicyInvalid` first, and else
   `Synced=False/DeletionPolicyInvalid`, on every pass while the deletion
