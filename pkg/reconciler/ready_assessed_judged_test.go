@@ -204,6 +204,69 @@ func TestConnectErrorStaysUnjudged(t *testing.T) {
 	}
 }
 
+// A ReadyAssessed Connect error with a stored Ready that is not True still
+// records nothing: Connect returns no observation, so the pass is unjudged.
+func TestReadyAssessedConnectErrorWithReadyNotTrueRecordsNothing(t *testing.T) {
+	for _, kind := range []digKind{digOpted, digGenOnly} {
+		t.Run(kind.String(), func(t *testing.T) {
+			w := newDigWorld(kind, nil)
+			w.ready = prv1.Unavailable()
+			var calls writeCalls
+			if err := w.run(t, genScript{connector: calls.recording(nil, ReadyAssessed(errGen))}); err == nil {
+				t.Fatal("want the Connect error")
+			}
+			got := w.stored()
+			if got.obsGen != genBefore {
+				t.Errorf("observedGeneration = %d, want %d unchanged", got.obsGen, genBefore)
+			}
+			if calls.total() != 0 {
+				t.Errorf("writes ran: %d", calls.total())
+			}
+		})
+	}
+}
+
+// A ReadyAssessed Observe error on an object being deleted is judged like any
+// other: an empty observation with Ready not True records the generation and
+// stamps the digest; GenerationNotObserved keeps the generation back.
+func TestReadyAssessedObserveErrorOnADeletingObject(t *testing.T) {
+	for _, kind := range []digKind{digOpted, digGenOnly} {
+		for _, tc := range []struct {
+			name         string
+			obs          ExternalObservation
+			wantRecorded bool
+		}{
+			{"empty observation", ExternalObservation{}, true},
+			{"GenerationNotObserved", ExternalObservation{GenerationNotObserved: true}, false},
+		} {
+			t.Run(kind.String()+"/"+tc.name, func(t *testing.T) {
+				w := newDigWorld(kind, nil)
+				w.deleting = true
+				var calls writeCalls
+				if err := w.run(t, genScript{connector: calls.recording(assessed(prv1.Unavailable(), tc.obs), nil)}); err == nil {
+					t.Fatal("want the Observe error")
+				}
+				if calls.total() != 0 {
+					t.Errorf("writes ran: %d", calls.total())
+				}
+				got := w.stored()
+				want := int64(genBefore)
+				if tc.wantRecorded {
+					want = genRead
+				}
+				if got.obsGen != want {
+					t.Errorf("observedGeneration = %d, want %d", got.obsGen, want)
+				}
+				if kind == digOpted {
+					if wantStamp := digestOf(got.anns); got.stamp != wantStamp || got.stamp == storedStamp {
+						t.Errorf("stamp = %q, want a fresh one, %q", got.stamp, wantStamp)
+					}
+				}
+			})
+		}
+	}
+}
+
 // Unchanged: a kind that is neither a GenerationObserver nor an
 // AnnotationsDigestObserver gets the same conditions and status as before.
 func TestReadyAssessedObserveErrorOnAKindWithoutTheInterfaces(t *testing.T) {

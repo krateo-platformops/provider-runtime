@@ -33,6 +33,12 @@ func (e *readyAssessedError) Unwrap() error { return e.err }
 // Ready is not True. No Create, Update or Delete runs. A Connect error returns
 // no observation and stays unjudged.
 //
+// Wrapping without setting Ready on that call now also records the generation
+// and stamps the digest beside a Ready that may be stale: one more reason to wrap
+// only when Ready was set. On a deleting path an empty observation records the
+// generation too (Ready isn't True); a kind that promises not to advance its
+// generation while deleting must set GenerationNotObserved on it.
+//
 // Wrap only when the provider really set Ready on this call. An error that
 // means "I could not tell" must not be wrapped: there Ready=NotObserved is the
 // truthful answer.

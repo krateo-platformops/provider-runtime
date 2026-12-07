@@ -27,6 +27,13 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   observation returned with the error.** Its other fields are ignored, and no
   `Create`, `Update` or `Delete` runs on that pass. An empty observation records
   the generation only when `Ready` isn't `True`.
+- **A deleting path is judged too.** A provider that returns an empty
+  observation with a `ReadyAssessed` `Observe` error on an object being deleted
+  now records the generation (`Ready` isn't `True`) and stamps the digest. A
+  kind that promises not to advance its generation while deleting must set
+  `GenerationNotObserved` on that observation. Wrapping without having set
+  `Ready` on that call also records the generation and stamps the digest beside a
+  `Ready` that may be stale, so wrap only when `Ready` was set.
 - **Unchanged:** a `Connect` error, `ReadyAssessed` or not (it returns no
   observation), an `Observe` error that isn't `ReadyAssessed` (no generation; the
   digest is cleared when `Ready` changed, left when it didn't), and every kind

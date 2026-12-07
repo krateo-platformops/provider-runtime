@@ -1127,7 +1127,8 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	// A kind that implements resource.AnnotationsDigestObserver also gets
 	// status.observedAnnotationsDigest, the digest of the judged annotations, and
 	// it is stamped here and nowhere else. judged says the pass reached a verdict
-	// with the annotations in view: Observe returned without error (a later
+	// with the annotations in view: Observe returned without error, or with an error
+	// wrapped with ReadyAssessed (a later
 	// deferral doesn't undo it, and the spec-staleness exclusions above don't
 	// apply to it), or the pass is paused. A pass that reported an invalid policy
 	// is judged by that report. Per write: judged, stamp the digest of the
