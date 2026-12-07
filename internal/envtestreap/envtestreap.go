@@ -61,8 +61,8 @@ type reaper struct {
 var reapers sync.Map // *envtest.Environment -> *reaper
 
 func init() {
-	// Runs in every test binary that imports this package, before TestMain and
-	// before any test package init, so the re-exec never starts a test.
+	// Runs in every test binary that imports this package.
+	// It runs during package initialization, before the init of any package that imports it and before TestMain, so the re-exec exits (os.Exit(0)) before any test starts.
 	if os.Getenv(modeEnv) == "1" {
 		runReaper(os.Stdin, os.Args[1:])
 		os.Exit(0)
