@@ -12,6 +12,24 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-07 — test: envtest reaper, no orphaned kube-apiserver or etcd (no release)
+- **A killed or timed-out `go test` run of an envtest package now leaves no
+  kube-apiserver or etcd behind.** Every envtest site (`cutest`, which serves
+  `pkg/credentialuse` and its e2e, `pkg/scaletozero`, `pkg/reconciler` tracing,
+  and `hack/envtest-up`) starts and stops its environment through
+  `internal/envtestreap`. Its reaper is a re-exec of the test binary that
+  terminates the environment's own control-plane processes when the test
+  process dies, by SIGKILL or by `-timeout`, which no deferred cleanup covers.
+  New envtest sites must use `envtestreap.Start` and `envtestreap.Stop`; a
+  test fails on a direct `Start` or `Stop` of an `envtest.Environment`.
+- **Why:** orphaned kube-apiserver and etcd processes were found on 2026-12-07
+  (#191).
+- **Source:** copied from `core-provider` `internal/envtestreap` at
+  `ab41534c` (core-provider#866), as that package is designed to be copied per
+  module; only the header and a developer paragraph in the package doc differ.
+- **It changes no library API or behaviour.** The package is
+  `internal/`, test and `hack` code only.
+
 ## 2026-12-07 — docs: Observe must not change managed's resourceVersion or generation (no release)
 - **`ExternalClient.Observe` may read the live object, but must not change the
   managed object's `metadata.resourceVersion` or `metadata.generation`**, for

@@ -23,6 +23,8 @@ import (
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
+
+	"github.com/krateo-platformops/provider-runtime/internal/envtestreap"
 )
 
 // The fake client of controller-runtime v0.23.3 can't stand in for an API
@@ -71,7 +73,7 @@ func TestMain(m *testing.M) {
 		},
 		ErrorIfCRDPathMissing: true,
 	}
-	cfg, err := testEnv.Start()
+	cfg, err := envtestreap.Start(testEnv)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "envtest:", err)
 		os.Exit(1)
@@ -80,11 +82,11 @@ func TestMain(m *testing.M) {
 	k8s, err = client.New(cfg, client.Options{Scheme: scheme})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "client:", err)
-		_ = testEnv.Stop()
+		_ = envtestreap.Stop(testEnv)
 		os.Exit(1)
 	}
 	code := m.Run()
-	_ = testEnv.Stop()
+	_ = envtestreap.Stop(testEnv)
 	os.Exit(code)
 }
 
