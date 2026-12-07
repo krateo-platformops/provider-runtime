@@ -9,6 +9,7 @@ import (
 	"go/token"
 	"os"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/krateo-platformops/plumbing/conditions"
@@ -72,16 +73,28 @@ func declaredConstructors(t *testing.T) []string {
 	return names
 }
 
+type undeterminedEntry struct {
+	Routes []string `json:"routes"`
+	Why    string   `json:"why"`
+}
+
 func loadReadyReasons(t *testing.T) []readyReasonRow {
+	t.Helper()
+	rows, _ := loadReadyReasonsDoc(t)
+	return rows
+}
+
+func loadReadyReasonsDoc(t *testing.T) ([]readyReasonRow, map[string]undeterminedEntry) {
 	t.Helper()
 	raw, err := os.ReadFile(readyReasonsPath)
 	if err != nil {
 		t.Fatalf("read docs/ready-reasons.json: %v", err)
 	}
 	var doc struct {
-		SchemaVersion int              `json:"schemaVersion"`
-		Writer        string           `json:"writer"`
-		Reasons       []readyReasonRow `json:"reasons"`
+		SchemaVersion int                          `json:"schemaVersion"`
+		Writer        string                       `json:"writer"`
+		Reasons       []readyReasonRow             `json:"reasons"`
+		Undetermined  map[string]undeterminedEntry `json:"_undetermined"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -94,7 +107,100 @@ func loadReadyReasons(t *testing.T) []readyReasonRow {
 	if doc.Writer != "provider-runtime" {
 		t.Fatalf("docs/ready-reasons.json: top-level writer = %q, want \"provider-runtime\": this library mirrors no one else's rows", doc.Writer)
 	}
-	return doc.Reasons
+	return doc.Reasons, doc.Undetermined
+}
+
+// undeterminedRouteClasses are the concrete classes a route may name.
+// "deliberate" is not a route: a deliberate stop is not one of several ways a
+// state clears.
+var undeterminedRouteClasses = map[string]bool{"controller": true, "spec": true, "metadata": true, "outside": true}
+
+// validateUndetermined checks the _undetermined object against the rows and
+// returns one message per problem. Every row marked undetermined needs an
+// entry keyed "<Type>/<Reason>"; every entry needs a row; an entry has at
+// least two distinct routes, sorted ascending, each a concrete class, and a
+// non-empty why.
+func validateUndetermined(rows []readyReasonRow, entries map[string]undeterminedEntry) []string {
+	var problems []string
+	used := map[string]bool{}
+	for _, r := range rows {
+		if r.ClearsBy == nil || *r.ClearsBy != "undetermined" {
+			continue
+		}
+		key := r.Type + "/" + r.Reason
+		used[key] = true
+		if _, ok := entries[key]; !ok {
+			problems = append(problems, "row "+key+" is clearsBy undetermined but _undetermined has no entry for it: add one with routes and why")
+		}
+	}
+	for key, e := range entries {
+		if !used[key] {
+			problems = append(problems, "_undetermined entry "+key+" matches no row marked undetermined: remove it or mark the row")
+		}
+		if len(e.Routes) < 2 {
+			problems = append(problems, "_undetermined entry "+key+" has fewer than two routes: a single route is a concrete class, use it as clearsBy")
+		}
+		for i, rt := range e.Routes {
+			if !undeterminedRouteClasses[rt] {
+				problems = append(problems, "_undetermined entry "+key+": route "+rt+" is not one of controller, spec, metadata, outside")
+			}
+			if i > 0 && e.Routes[i-1] == rt {
+				problems = append(problems, "_undetermined entry "+key+": route "+rt+" is listed twice")
+			} else if i > 0 && e.Routes[i-1] > rt {
+				problems = append(problems, "_undetermined entry "+key+": routes are not sorted ascending ("+e.Routes[i-1]+" before "+rt+")")
+			}
+		}
+		if strings.TrimSpace(e.Why) == "" {
+			problems = append(problems, "_undetermined entry "+key+" has an empty why")
+		}
+	}
+	sort.Strings(problems)
+	return problems
+}
+
+func TestReadyReasonsUndeterminedEntries(t *testing.T) {
+	rows, entries := loadReadyReasonsDoc(t)
+	for _, p := range validateUndetermined(rows, entries) {
+		t.Error(p)
+	}
+}
+
+func TestValidateUndeterminedRejects(t *testing.T) {
+	und := "undetermined"
+	row := readyReasonRow{Reason: "R", Type: "Ready", Status: "False", Writer: "provider-runtime", ClearsBy: &und}
+	good := undeterminedEntry{Routes: []string{"metadata", "outside"}, Why: "w"}
+	cases := []struct {
+		name    string
+		rows    []readyReasonRow
+		entries map[string]undeterminedEntry
+		want    string // substring of a problem; empty means no problem
+	}{
+		{"valid", []readyReasonRow{row}, map[string]undeterminedEntry{"Ready/R": good}, ""},
+		{"row without entry", []readyReasonRow{row}, nil, "has no entry"},
+		{"entry without row", nil, map[string]undeterminedEntry{"Ready/R": good}, "matches no row"},
+		{"one route", []readyReasonRow{row}, map[string]undeterminedEntry{"Ready/R": {Routes: []string{"outside"}, Why: "w"}}, "fewer than two"},
+		{"deliberate route", []readyReasonRow{row}, map[string]undeterminedEntry{"Ready/R": {Routes: []string{"deliberate", "outside"}, Why: "w"}}, "not one of"},
+		{"duplicate route", []readyReasonRow{row}, map[string]undeterminedEntry{"Ready/R": {Routes: []string{"outside", "outside"}, Why: "w"}}, "listed twice"},
+		{"unsorted routes", []readyReasonRow{row}, map[string]undeterminedEntry{"Ready/R": {Routes: []string{"outside", "metadata"}, Why: "w"}}, "not sorted"},
+		{"empty why", []readyReasonRow{row}, map[string]undeterminedEntry{"Ready/R": {Routes: []string{"metadata", "outside"}, Why: " "}}, "empty why"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := validateUndetermined(c.rows, c.entries)
+			if c.want == "" {
+				if len(got) != 0 {
+					t.Fatalf("want no problems, got %v", got)
+				}
+				return
+			}
+			for _, p := range got {
+				if strings.Contains(p, c.want) {
+					return
+				}
+			}
+			t.Fatalf("want a problem containing %q, got %v", c.want, got)
+		})
+	}
 }
 
 // Every Ready row this library declares must be sorted into the same class by
@@ -107,6 +213,9 @@ func loadReadyReasons(t *testing.T) []readyReasonRow {
 //   - clearsBy outside or metadata, status False: terminal at that status.
 //   - clearsBy deliberate: deliberate at that status.
 //   - clearsBy controller: in neither table.
+//   - clearsBy undetermined: judged by its routes in _undetermined. All routes
+//     terminal-class (outside, metadata) at status False: terminal. A mix of
+//     terminal and converging routes fails, so it is decided on purpose.
 //
 // A clearsBy value with no mapping here ("spec") fails the test, so a new kind
 // of row is decided on purpose, not skipped.
@@ -120,7 +229,8 @@ func TestReadyReasonsJSONMatchesPlumbingTables(t *testing.T) {
 		deliberate[r.Reason] = r
 	}
 
-	for _, row := range loadReadyReasons(t) {
+	rows, undetermined := loadReadyReasonsDoc(t)
+	for _, row := range rows {
 		if row.Type != "Ready" {
 			continue
 		}
@@ -132,6 +242,26 @@ func TestReadyReasonsJSONMatchesPlumbingTables(t *testing.T) {
 		clearsBy := ""
 		if row.ClearsBy != nil {
 			clearsBy = *row.ClearsBy
+		}
+		if clearsBy == "undetermined" {
+			// Resolve the routes to one effective class; a mix has no mapping.
+			terminalRoutes, otherRoutes := 0, 0
+			for _, rt := range undetermined[row.Type+"/"+row.Reason].Routes {
+				if rt == "outside" || rt == "metadata" {
+					terminalRoutes++
+				} else {
+					otherRoutes++
+				}
+			}
+			switch {
+			case terminalRoutes > 0 && otherRoutes > 0:
+				t.Errorf("row %q: undetermined with mixed routes (terminal and converging) has no mapping to plumbing's tables: decide it and extend the test", row.Reason)
+				continue
+			case terminalRoutes == 0:
+				t.Errorf("row %q: undetermined with no terminal-class route has no mapping in this test: decide it and extend the test", row.Reason)
+				continue
+			}
+			clearsBy = "outside" // every route is terminal-class
 		}
 		switch {
 		case row.Status == "True":
@@ -198,13 +328,14 @@ func TestReadyReasonsJSONMatchesConstructors(t *testing.T) {
 		case r.Status == "True" && r.ClearsBy != nil:
 			t.Errorf("row %q: status is True, so clearsBy must be absent (found %q)", r.Reason, *r.ClearsBy)
 		case r.Status != "True" && r.ClearsBy == nil:
-			t.Errorf("row %q: status is %s, so clearsBy is required: one of controller, outside, spec, deliberate, metadata", r.Reason, r.Status)
+			t.Errorf("row %q: status is %s, so clearsBy is required: one of controller, outside, spec, deliberate, metadata, undetermined", r.Reason, r.Status)
 		case r.ClearsBy != nil:
-			// "undetermined" is rejected on purpose: it needs a top-level _undetermined key this file doesn't carry.
+			// "undetermined" is accepted only with an _undetermined entry for the row;
+			// TestReadyReasonsUndeterminedEntries checks the entry.
 			switch *r.ClearsBy {
-			case "controller", "outside", "spec", "deliberate", "metadata":
+			case "controller", "outside", "spec", "deliberate", "metadata", "undetermined":
 			default:
-				t.Errorf("row %q: clearsBy = %q, want one of controller, outside, spec, deliberate, metadata", r.Reason, *r.ClearsBy)
+				t.Errorf("row %q: clearsBy = %q, want one of controller, outside, spec, deliberate, metadata, undetermined", r.Reason, *r.ClearsBy)
 			}
 		}
 	}

@@ -13,7 +13,7 @@
       "type": "Ready",
       "status": "False",
       "writer": "provider-runtime",
-      "clearsBy": "outside"
+      "clearsBy": "undetermined"
     },
     {
       "reason": "Creating",
@@ -70,5 +70,14 @@
       "status": "True",
       "writer": "provider-runtime"
     }
-  ]
+  ],
+  "_undetermined": {
+    "Ready/CreateWithheldByPolicy": {
+      "routes": [
+        "metadata",
+        "outside"
+      ],
+      "why": "metadata when a person changes the krateo.io/management-policy annotation to allow Create; outside when the external resource is created outside Krateo and the next Observe finds it, the expected route under an observe-only policy"
+    }
+  }
 }
