@@ -472,6 +472,24 @@ type ExternalObservation struct {
 	// resource every time they are called.
 	ResourceLateInitialized bool
 
+	// GenerationNotObserved is set by Observe when this pass's verdict does not
+	// describe the spec of the object it was given. Examples: the external
+	// clients are connected to a target the current spec no longer names; the
+	// object is being deleted and the kind promises not to advance its
+	// generation while deleting; a drift path sets a not-True Ready without
+	// judging the current spec.
+	//
+	// When true, the runtime records status.observedGeneration on no write of
+	// the pass: not the immediate status write, nor a write after Create,
+	// Update or Delete, nor a governor deferral or error path after Observe.
+	// The value stays where the last pass left it. The annotations digest
+	// (resource.AnnotationsDigestObserver) is still stamped by its own rules.
+	//
+	// The default, false, keeps the existing rule. It has no effect on a kind
+	// that is not a resource.GenerationObserver, and none on a pass that
+	// returns an error from Observe (nothing is recorded there anyway).
+	GenerationNotObserved bool
+
 	// Diff is a Debug level message that is sent to the reconciler when
 	// there is a change in the observed Managed Resource. It is useful for
 	// finding where the observed diverges from the desired state.
@@ -1082,6 +1100,10 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	// read again later: a conflicting status write is not retried (statusConflict only
 	// describes), and a write that succeeds stamps what the pass observed.
 	//
+	// A pass whose Observe set ExternalObservation.GenerationNotObserved records no generation
+	// on any write, whatever Ready is: the verdict does not describe the spec it was given.
+	// The digest below is unaffected.
+	//
 	// The rule: never record a generation beside a Ready=True that Observe itself reported as
 	// not matching that generation's spec. So it is recorded only if Ready, as it stands at
 	// write time, is not True (it can't be misread as healthy), or Observe reported the
@@ -1105,6 +1127,9 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	generation := managed.GetGeneration()
 	observed := false
 	upToDate := false
+	// generationNotObserved is what Observe returned in ExternalObservation.GenerationNotObserved:
+	// when set, no write of the pass records the generation (see writeStatus).
+	generationNotObserved := false
 	judged := false
 	writeStatus := func(passErr error) error {
 		policyInvalid := policySynced(managed, start)
@@ -1113,7 +1138,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 			policyReady(managed, start)
 		}
 		ready := managed.GetCondition(prv1.TypeReady)
-		if observed && (ready.Status != metav1.ConditionTrue || upToDate || ready.Reason == prv1.ReasonUpdateWithheldByPolicy) {
+		if observed && !generationNotObserved && (ready.Status != metav1.ConditionTrue || upToDate || ready.Reason == prv1.ReasonUpdateWithheldByPolicy) {
 			if g, ok := managed.(resource.GenerationObserver); ok {
 				g.SetObservedGeneration(generation)
 			}
@@ -1393,6 +1418,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	// Observe answered: from here a status write may record the generation this pass read, under the rule in writeStatus.
 	observed = true
 	upToDate = observation.ResourceUpToDate
+	generationNotObserved = observation.GenerationNotObserved
 	judged = true
 
 	// A successful Observe must set Ready. If it is still the NotObserved marker an earlier
