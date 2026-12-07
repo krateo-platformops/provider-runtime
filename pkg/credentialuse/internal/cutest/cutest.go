@@ -29,6 +29,8 @@ import (
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
+
+	"github.com/krateo-platformops/provider-runtime/internal/envtestreap"
 )
 
 // Group is the API group of the test CRDs.
@@ -83,13 +85,13 @@ func StartWith(crds ...*apiextensionsv1.CustomResourceDefinition) (*Env, error) 
 		CRDs:                  crds,
 		ErrorIfCRDPathMissing: true,
 	}
-	cfg, err := te.Start()
+	cfg, err := envtestreap.Start(te)
 	if err != nil {
 		return nil, fmt.Errorf("envtest: %w", err)
 	}
 	e := &Env{Config: cfg, Scheme: scheme, env: te}
 	if err := e.clients(); err != nil {
-		_ = te.Stop()
+		_ = envtestreap.Stop(te)
 		return nil, err
 	}
 	return e, nil
@@ -115,7 +117,7 @@ func (e *Env) Stop() error {
 	if e == nil {
 		return nil
 	}
-	return e.env.Stop()
+	return envtestreap.Stop(e.env)
 }
 
 // Require skips a test that needs envtest when its binaries aren't there,

@@ -16,6 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
+	"github.com/krateo-platformops/provider-runtime/internal/envtestreap"
 	"github.com/krateo-platformops/provider-runtime/pkg/meta"
 	"github.com/krateo-platformops/provider-runtime/pkg/resource"
 	"github.com/krateo-platformops/provider-runtime/pkg/resource/fake"
@@ -39,7 +40,7 @@ func TestMain(m *testing.M) {
 		CRDs:                  []*apiextensionsv1.CustomResourceDefinition{widgetCRD(), digLiveCRD()},
 		ErrorIfCRDPathMissing: true,
 	}
-	cfg, err := traceEnv.Start()
+	cfg, err := envtestreap.Start(traceEnv)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "envtest:", err)
 		os.Exit(1)
@@ -53,16 +54,16 @@ func TestMain(m *testing.M) {
 	traceClient, err = client.NewWithWatch(cfg, client.Options{Scheme: s})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "client:", err)
-		_ = traceEnv.Stop()
+		_ = envtestreap.Stop(traceEnv)
 		os.Exit(1)
 	}
 	if err := traceClient.Create(context.Background(), &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "demo"}}); err != nil {
 		fmt.Fprintln(os.Stderr, "namespace:", err)
-		_ = traceEnv.Stop()
+		_ = envtestreap.Stop(traceEnv)
 		os.Exit(1)
 	}
 	code := m.Run()
-	_ = traceEnv.Stop()
+	_ = envtestreap.Stop(traceEnv)
 	os.Exit(code)
 }
 
