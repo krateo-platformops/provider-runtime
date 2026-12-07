@@ -674,7 +674,8 @@ does nothing behaves exactly as before.
    pass already ends in one `Status().Update`), but it never reads back.
 
 When it is written: on every status write of a pass whose external `Observe`
-returned without error, with the generation that pass read at its start, if
+returned without error or with a `ReadyAssessed` error (since v1.34.0), with the
+generation that pass read at its start, if
 `Ready`, as it stands at the write, is not `True`, or `Observe` reported the
 resource up to date, or `Ready` is `UpdateWithheldByPolicy` (the runtime's own
 verdict on this spec). The rule: never record a generation beside a `Ready=True`
@@ -683,8 +684,10 @@ error from `Create` or `Delete` still advances it (`Ready` there is `Creating`
 or `Deleting`), a refusal (`Observe` sets `Ready=False`) advances it whether
 `Update` runs or is withheld, and a create withheld by policy advances it.
 When it is not written: a deferral (also one after `Observe`), a pause, a
-`Connect` or `Observe` error, any pass that returns before `Observe`, and a pass
-with `Ready=True` and an out-of-date `Observe` (the external resource works, at
+`Connect` error or an `Observe` error that isn't wrapped with `ReadyAssessed`
+(since v1.34.0 a wrapped one is judged, see below), any pass that returns
+before `Observe`, and a pass with `Ready=True` and an out-of-date `Observe` (the
+external resource works, at
 the old spec): whether `Update` succeeds or fails, or the finalizer can't be
 added. The value then stays at the last completed pass, behind the generation,
 never ahead, and the next pass, whose `Observe` reports up to date, advances it.
@@ -703,6 +706,28 @@ deferral or error path after `Observe`; the value stays where the last pass left
 it. The annotations digest is still stamped by its own rules. The default,
 false, is the rule above, and the field has no effect on a kind that doesn't
 implement `resource.GenerationObserver`.
+
+Since v1.34.0 an `Observe` error wrapped with `reconciler.ReadyAssessed` is a
+judged pass for the record: the provider set `Ready` itself, so the verdict is
+about the current spec even though `Observe` also returned an error. The runtime
+reads `ResourceUpToDate` and `GenerationNotObserved` from the observation
+returned with the error (its other fields are ignored) and applies the rule
+above: the generation is recorded when `Ready` isn't `True`, when `Ready` is
+`True` and `ResourceUpToDate` is set, or when `Ready` is
+`UpdateWithheldByPolicy`, and never when `GenerationNotObserved` is set. An
+empty observation therefore records it only when `Ready` isn't `True`. No
+`Create`, `Update` or `Delete` runs, `Synced` is `ReconcileError` and the error
+is returned, as before. A `Connect` error, wrapped or not, and an `Observe`
+error that isn't wrapped stay unjudged and record nothing. A provider that
+refuses a spec sets a real verdict and returns `ReadyAssessed(err)`, so
+`observedGeneration` no longer lags behind a current refusal.
+
+Wrap only when `Ready` was set on that call. Wrapping without setting it now
+also records the generation and stamps the digest beside a `Ready` that may be
+stale. On a deleting path, an empty observation with a `ReadyAssessed` error
+records the generation too (`Ready` isn't `True`); a kind that promises not to
+advance its generation while deleting must set `GenerationNotObserved` on that
+observation.
 
 ## Opt in to status.observedAnnotationsDigest
 
@@ -754,12 +779,15 @@ stamped when the pass reached a verdict with the annotations in view: `Observe`
 returned without error (also when `Ready` equals the one read, so a re-judged
 `Ready` gets a fresh digest, and also when the pass then defers before `Create`,
 `Update` or `Delete`; `observedGeneration`'s exclusions don't apply to it), a
-paused pass, or a pass that reported an invalid policy. It is computed from the
+paused pass, or a pass that reported an invalid policy. Since v1.34.0 an
+`Observe` error wrapped with `reconciler.ReadyAssessed` counts too: the provider
+set `Ready` itself, so the digest is stamped beside it. It is computed from the
 object in memory, the one the pass read plus the runtime's own annotation writes
 of that pass, never from a re-fetch. It is cleared (omitted) when `Ready`
-changed without a verdict, such as the `NotObserved` a `Connect` or `Observe`
-error writes. It is left as it is when `Ready` is byte-identical to the one read
-and nothing was judged, such as a governor deferral before `Observe`.
+changed without a verdict, such as the `NotObserved` a `Connect` error or an
+`Observe` error that isn't `ReadyAssessed` writes. It is left as it is when
+`Ready` is byte-identical to the one read and nothing was judged, such as a
+governor deferral before `Observe`.
 
 **New `Ready` writes, for a kind that opted in only.** A paused pass whose spec
 changed since `Ready` was decided (`metadata.generation` above

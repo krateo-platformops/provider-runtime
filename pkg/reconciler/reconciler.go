@@ -340,6 +340,13 @@ type ExternalClient interface {
 	// NotObserved (Status Unknown) next to the error on Synced, unless Ready
 	// is Deleting or the error is wrapped with ReadyAssessed, which an Observe
 	// returns when it set Ready itself and the error concerns something else.
+	// An Observe error wrapped with ReadyAssessed is a judged pass (v1.34.0): for a
+	// kind that records observedGeneration or the annotations digest, the runtime
+	// reads only ResourceUpToDate and GenerationNotObserved from the observation
+	// returned with the error (its other fields are ignored), stamps the digest,
+	// and records the generation under the usual rule. An empty observation records
+	// it only when Ready is not True. No Create, Update or Delete runs. Connect
+	// errors and errors not wrapped with ReadyAssessed are unjudged.
 	// The runtime never sets Ready on recovery: a successful Observe that
 	// leaves Ready at NotObserved is reported as a provider defect.
 	// reconcilertest.AssertObserveSetsReady checks this in a provider's tests.
@@ -487,7 +494,10 @@ type ExternalObservation struct {
 	//
 	// The default, false, keeps the existing rule. It has no effect on a kind
 	// that is not a resource.GenerationObserver, and none on a pass that
-	// returns an error from Observe (nothing is recorded there anyway).
+	// returns a plain error from Observe (nothing is recorded there). On an
+	// error wrapped with ReadyAssessed it is read from the observation
+	// returned with the error, like ResourceUpToDate: an empty observation
+	// records the generation only when Ready is not True.
 	GenerationNotObserved bool
 
 	// Diff is a Debug level message that is sent to the reconciler when
@@ -1096,7 +1106,9 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	//
 	// It also records the generation the pass read in status.observedGeneration, for a kind
 	// that implements resource.GenerationObserver, but only once Observe has returned without
-	// error (observed). The generation is the one read at the start of the pass, never one
+	// error, or with an error wrapped with ReadyAssessed (observed; v1.34.0, the provider set
+	// Ready itself, so the pass is judged and the observation returned with the error supplies
+	// ResourceUpToDate and GenerationNotObserved). The generation is the one read at the start of the pass, never one
 	// read again later: a conflicting status write is not retried (statusConflict only
 	// describes), and a write that succeeds stamps what the pass observed.
 	//
@@ -1115,7 +1127,8 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	// A kind that implements resource.AnnotationsDigestObserver also gets
 	// status.observedAnnotationsDigest, the digest of the judged annotations, and
 	// it is stamped here and nowhere else. judged says the pass reached a verdict
-	// with the annotations in view: Observe returned without error (a later
+	// with the annotations in view: Observe returned without error, or with an error
+	// wrapped with ReadyAssessed (a later
 	// deferral doesn't undo it, and the spec-staleness exclusions above don't
 	// apply to it), or the pass is paused. A pass that reported an invalid policy
 	// is judged by that report. Per write: judged, stamp the digest of the
@@ -1410,6 +1423,15 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		// Leaving it would show a stale True next to the error.
 		markNotObserved(managed, err)
 		managed.SetConditions(prv1.ReconcileError(werr))
+		if IsReadyAssessed(err) {
+			// The provider set Ready itself on this call: the pass reached a verdict about
+			// this spec, so it is judged. Only ResourceUpToDate and GenerationNotObserved
+			// are read from the observation returned with the error; no external write runs.
+			observed = true
+			upToDate = observation.ResourceUpToDate
+			generationNotObserved = observation.GenerationNotObserved
+			judged = true
+		}
 		if err := writeStatus(werr); err != nil {
 			return reconcile.Result{}, err
 		}

@@ -42,10 +42,12 @@ type Conditioned interface {
 // deliberately not part of Managed, so a kind that doesn't implement it
 // compiles and behaves as before.
 //
-// The reconciler sets it, on a pass whose external Observe succeeded, to the
-// metadata.generation that pass read, so the Ready and Synced conditions of
-// that pass describe that generation's spec. A deferral, a pause, a Connect
-// or Observe error, or any pass that returns before Observe leaves it alone.
+// The reconciler sets it, on a pass whose external Observe succeeded or
+// returned an error wrapped with ReadyAssessed (v1.34.0: the provider set Ready
+// itself), to the metadata.generation that pass read, so the Ready and Synced
+// conditions of that pass describe that generation's spec. A deferral, a pause,
+// a Connect error, an Observe error not wrapped with ReadyAssessed, or any pass
+// that returns before Observe leaves it alone.
 // So does a pass whose Ready is True while Observe reported the resource out of
 // date (typically a pass that goes on to Update): a generation is never
 // recorded beside a Ready=True that Observe reported as not matching it. A
@@ -86,12 +88,14 @@ type GenerationObserver interface {
 // from a re-fetch:
 //
 //   - STAMP on every write of a pass that reached a verdict with the annotations
-//     in view: Observe returned without error (also when the pass then defers
+//     in view: Observe returned without error, or with an error wrapped with
+//     ReadyAssessed (also when the pass then defers
 //     before Create, Update or Delete: unlike observedGeneration, a spec change
 //     doesn't hold the stamp back), a paused pass, or a pass that reported an
 //     invalid management or deletion policy;
 //   - CLEAR it (set it to "") when Ready changed in the pass without any
-//     verdict, such as the NotObserved a Connect or Observe error writes: the
+//     verdict, such as the NotObserved a Connect error or an Observe error not
+//     wrapped with ReadyAssessed writes: the
 //     stored stamp would describe a Ready that is gone;
 //   - LEAVE it when Ready is byte-identical to the one the pass read and nothing
 //     was judged (a governor deferral before Observe): the stored stamp still
