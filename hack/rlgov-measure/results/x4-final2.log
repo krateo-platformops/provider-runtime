@@ -101,4 +101,4 @@ STAT t=91 cpu_ms/s=42 obs/s=8 inflight=3 local=9 cpu_some=0.00 mem_full=0.00 mem
 # lastTerminated=
 # terminations:
 # events:
-Pulling     1     Pulling image "us-central1-docker.pkg.dev/integration-test-431120/rlgov-measure/measure:final2"
+Pulling     1     Pulling image "us-central1-docker.pkg.dev/<gcp-project>/rlgov-measure/measure:final2"

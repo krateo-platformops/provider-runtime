@@ -163,4 +163,4 @@ STAT t=151 cpu_ms/s=465 obs/s=21 burn_cpu_ms/call=20.1 burn_wall_ms/call=26.5 in
 # lastTerminated=
 # terminations:
 # events:
-Pulling     1     Pulling image "europe-west3-docker.pkg.dev/operations-dev-krateo-io/rlgov-measure/measure:cm1"
+Pulling     1     Pulling image "europe-west3-docker.pkg.dev/<gcp-project>/rlgov-measure/measure:cm1"

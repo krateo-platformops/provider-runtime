@@ -1,7 +1,7 @@
 package credentialuse_test
 
 // The write loops against envtest (plan, PR 3b), driven by the §7.2 driver
-// as a provider's controller would drive it: the krateo-057 teardown and its
+// as a provider's controller would drive it: the production cluster's teardown and its
 // control, U5 and the grace, the last-step reads, a deleting user, a changed
 // ref, two RefsFunc versions, and the namespace-restricted caches.
 
@@ -334,7 +334,7 @@ func widgetGet(ns, name string) func() error {
 	}
 }
 
-// The krateo-057 teardown (§14), at the core level: a namespace is deleted,
+// The production cluster's teardown (§14), at the core level: a namespace is deleted,
 // and its Secret is deleted before the Widgets that read it. The Secret
 // stays, readable, until both Widgets have finished deleting, and no
 // Widget's deletion pass ever fails to read it; then the Secret goes, and
@@ -357,7 +357,7 @@ func TestNamespaceTeardown(t *testing.T) {
 			t.Fatalf("creating a Secret in the terminating namespace: %v; want Forbidden (is NamespaceLifecycle on?)", err)
 		}
 		// 3. The Secret first, then both Widgets, as the namespace
-		// controller does on krateo-057.
+		// controller does on the production cluster.
 		deleteSecret(t, ns, "creds")
 		for _, w := range []string{"w1", "w2"} {
 			deleteWidget(t, ns, w)
@@ -424,7 +424,7 @@ func TestNamespaceTeardown(t *testing.T) {
 		teardown(t, c, ns)
 		gone(t, 10*time.Second, "the Secret", secretGet(ns, "creds"))
 		// The Widgets can't finish: each deletion pass fails to read the
-		// Secret, as on krateo-057.
+		// Secret, as on the production cluster.
 		cutest.Eventually(t, 30*time.Second, func() error {
 			for _, w := range []string{"w1", "w2"} {
 				if !strings.Contains(c.errorOf(widgetNN(ns, w)), "not found") {

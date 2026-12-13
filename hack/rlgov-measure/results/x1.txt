@@ -1,4 +1,4 @@
-2026-11-06T10:36:16Z x1-start gke-rlgov-measure-default-pool-7f331cb1-bw7p cab95f05-1c66-4f2b-b831-12288ef738de v1.35.8-gke.1439001 6.12.94+
+2026-11-06T10:36:16Z x1-start <gke-node-a> cab95f05-1c66-4f2b-b831-12288ef738de v1.35.8-gke.1439001 6.12.94+
 done x1-ctrl-1: # restarts=0 # lastTerminated=
 done x1-ws80-1: # restarts=0 # lastTerminated=
 done x1-ws75-1: # restarts=1 # lastTerminated=OOMKilled

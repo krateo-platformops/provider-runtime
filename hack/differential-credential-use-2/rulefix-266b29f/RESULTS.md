@@ -14,7 +14,7 @@ follow, approved by the user as "A, then B if A passes":
 Both runs use go1.26.10 linux-amd64 (sha256 ccfe7ae8...b20c5), a git bundle
 of 266b29f copied to the VM (no GitHub credentials there), and
 hack/credentialuse-model-vm/remote-run-bundle.sh. Project
-operations-dev-krateo-io, zone europe-west3-a, image debian-12, 20GB boot
+<gcp-project>, zone europe-west3-a, image debian-12, 20GB boot
 disk.
 
 ## Local smokes, before either VM

@@ -129,4 +129,4 @@ STAT t=122 cpu_ms/s=205 obs/s=9 burn_cpu_ms/call=20.1 burn_wall_ms/call=500.2 in
 # lastTerminated=
 # terminations:
 # events:
-Pulling     1     Pulling image "us-central1-docker.pkg.dev/integration-test-431120/rlgov-measure/measure:new3"
+Pulling     1     Pulling image "us-central1-docker.pkg.dev/<gcp-project>/rlgov-measure/measure:new3"

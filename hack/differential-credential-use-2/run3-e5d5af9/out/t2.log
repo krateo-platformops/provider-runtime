@@ -8,14 +8,14 @@
 === PAUSE TestModelStatefulSize/recreate_behind_a_cached_UID,_small,_stateful,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === RUN   TestModelStatefulSize/recreate_behind_a_cached_UID,_small,_reduced,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === PAUSE TestModelStatefulSize/recreate_behind_a_cached_UID,_small,_reduced,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
-=== RUN   TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+=== RUN   TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === RUN   TestModelStatefulSize/recreate_behind_a_cached_UID,_small,_stateful,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === PAUSE TestModelStatefulSize/recreate_behind_a_cached_UID,_small,_stateful,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
-=== PAUSE TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+=== PAUSE TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === RUN   TestModelStatefulSize/recreate_behind_a_cached_UID,_small,_reduced,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === PAUSE TestModelStatefulSize/recreate_behind_a_cached_UID,_small,_reduced,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
-=== RUN   TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
-=== PAUSE TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+=== RUN   TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+=== PAUSE TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === RUN   TestModelStatefulSize/two_processes,_shrunk,_stateful,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === RUN   TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === PAUSE TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
@@ -50,7 +50,7 @@
 === RUN   TestModelStatefulAgreesWithStateless/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === PAUSE TestModelStatefulSize/away_and_back,_small,_with_a_relist,_stateful,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === PAUSE TestModelStatefulAgreesWithStateless/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
-=== CONT  TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+=== CONT  TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === RUN   TestModelStatefulSize/away_and_back,_small,_with_a_relist,_reduced,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === PAUSE TestModelStatefulSize/away_and_back,_small,_with_a_relist,_reduced,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === RUN   TestModelStatefulSize/two_releasers,_stateful,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
@@ -86,7 +86,7 @@
 === CONT  TestModelStatefulSize/recreate_behind_a_cached_UID,_small,_reduced,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === CONT  TestModelStatefulAgreesWithStateless/recreate_behind_a_cached_UID,_small,_{Preemptions:1_Faults:0_Jumps:1_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === CONT  TestModelStatefulAgreesWithStateless/recreate_behind_a_cached_UID,_small,_{Preemptions:0_Faults:1_Jumps:1_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
-=== CONT  TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+=== CONT  TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === CONT  TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === NAME  TestModelStatefulAgreesWithStateless/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
     stateful_test.go:361: stateless progress: 1000000 schedules in 4m44s, 3527/s, ETA 17h10m0s against an expected 2.19e+08
@@ -94,7 +94,7 @@
     stateful_test.go:361: stateless progress: 1000000 schedules in 4m51s, 3438/s, ETA 27h44m0s against an expected 3.44e+08
 === NAME  TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
     stateful_test.go:361: stateless progress: 1000000 schedules in 5m10s, 3227/s, ETA 5m0s against an expected 1.95e+06
-=== NAME  TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+=== NAME  TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
     stateful_test.go:361: stateless progress: 1000000 schedules in 5m17s, 3152/s, ETA 2m0s against an expected 1.41e+06
 === NAME  TestModelStatefulAgreesWithStateless/acquire_against_release,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
     stateful_test.go:361: stateless progress: 1000000 schedules in 6m48s, 2452/s, ETA 19h19m0s against an expected 1.72e+08
@@ -123,7 +123,7 @@
     stateful_test.go:361: stateless progress: 2000000 schedules in 12m3s, 2764/s, ETA 8h23m0s against an expected 8.54e+07
 === NAME  TestModelStatefulAgreesWithStateless/recreate_behind_a_cached_UID,_small,_{Preemptions:0_Faults:1_Jumps:1_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
     stateful_test.go:361: stateless progress: 2000000 schedules in 12m6s, 2755/s, ETA 11h7m0s against an expected 1.12e+08
-=== NAME  TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+=== NAME  TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
     stateful_test.go:300: stateless: 764469 schedules, 419 terminal states, 0 violations; stateful: 4194 runs, 6717 states, 3301 pruned, 419 terminal states, 0 violations, 3301 audits, 0 divergences; reduced: 2255 runs, 5037 states, 1362 pruned, 419 terminal states, 0 violations, 1362 audits, 0 divergences
     stateful_test.go:300: capacity used (§10.2): at most 20 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 944ns
 === NAME  TestModelStatefulAgreesWithStateless/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
@@ -150,7 +150,7 @@
     stateful_test.go:361: stateless progress: 3000000 schedules in 16m48s, 2976/s, ETA 10h12m0s against an expected 1.12e+08
 === NAME  TestModelStatefulAgreesWithStateless/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
     stateful_test.go:361: stateless progress: 6000000 schedules in 18m43s, 5345/s, ETA 11h4m0s against an expected 2.19e+08
-=== NAME  TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+=== NAME  TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
     stateful_test.go:300: stateless: 1409097 schedules, 268 terminal states, 0 violations; stateful: 5352 runs, 8359 states, 4529 pruned, 268 terminal states, 0 violations, 4529 audits, 0 divergences; reduced: 3128 runs, 6564 states, 2305 pruned, 268 terminal states, 0 violations, 2305 audits, 0 divergences
     stateful_test.go:300: capacity used (§10.2): at most 19 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 946ns
 === NAME  TestModelStatefulAgreesWithStateless/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
@@ -5458,10 +5458,10 @@
     stateful_test.go:300: capacity used (§10.2): at most 23 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 944ns
 --- FAIL: TestModelStatefulAgreesWithStateless (0.00s)
     --- PASS: TestModelStatefulAgreesWithStateless/teardown,_interleaving_A,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC} (684.11s)
-    --- PASS: TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC} (744.42s)
+    --- PASS: TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC} (744.42s)
     --- PASS: TestModelStatefulAgreesWithStateless/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC} (860.90s)
     --- PASS: TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC} (878.23s)
-    --- PASS: TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC} (1121.44s)
+    --- PASS: TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC} (1121.44s)
     --- PASS: TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC} (1820.79s)
     --- PASS: TestModelStatefulAgreesWithStateless/recreate_behind_a_cached_UID,_small,_{Preemptions:1_Faults:0_Jumps:1_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC} (38551.47s)
     --- FAIL: TestModelStatefulAgreesWithStateless/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC} (63250.39s)

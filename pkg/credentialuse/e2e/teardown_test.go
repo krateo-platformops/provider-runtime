@@ -20,7 +20,7 @@ import (
 )
 
 // §14's namespace teardown, with the real reconciler, in the order seen on
-// krateo-057: a namespace is deleted, its Secret before the two Widgets that
+// The production cluster: a namespace is deleted, its Secret before the two Widgets that
 // read it. The Secret stays, readable, until both Widgets have finished
 // deleting, through Connect and Delete; no Widget's status ever shows a
 // deletion that failed for want of its credential (I1); then the Secret
@@ -102,7 +102,7 @@ func TestNamespaceTeardown(t *testing.T) {
 		})
 		teardown(t, ns)
 		gone(t, 10*time.Second, "the Secret", secretGet(ns, "creds"))
-		// Each deletion pass fails to read the Secret, as on krateo-057.
+		// Each deletion pass fails to read the Secret, as on the production cluster.
 		cutest.Eventually(t, 30*time.Second, func() error {
 			for _, name := range []string{"w1", "w2"} {
 				synced := getWidget(t, w, ns, name).GetCondition(prv1.TypeSynced)

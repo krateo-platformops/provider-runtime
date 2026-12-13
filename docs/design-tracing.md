@@ -15,7 +15,7 @@ builds on [#58](https://github.com/krateo-platformops/provider-runtime/pull/58)
 shipped in v1.13.0 (`3ab2917`). The user decided its open questions on
 2026-11-09, and §13 records the decisions (D1 to D8). D6 came from the review
 on #60, and D7, the OTLP endpoint, from core-provider's review of it. D8, on
-2026-11-10, came from krateo-057's first day under v1.14.0: every reconcile is
+2026-11-10, came from the production cluster's first day under v1.14.0: every reconcile is
 its own trace, and only the first act for a new value joins the upstream.
 
 **Source of truth, from v1.14.2:** the rule's code is plumbing's
@@ -968,14 +968,14 @@ dropped.
     (`go/composition-dynamic-controller/internal/tools/processor/processor.go:39-44,92-117`).
     The objects themselves keep it, though: each apply stamps every object in
     the release with that reconcile's traceparent, whether the object changed
-    or not. On krateo-057, observability saw every object's value come from
+    or not. On the production cluster, observability saw every object's value come from
     the 07:36:11Z roll (a cluster fact, as observability reports it).
   - **So every chart upgrade gives every child a new value.** Each child then
     costs one marker write and one extra reconcile, within the window.
 - **What joins the upstream trace.** One act step per new value, and only if a
   pass acts on it (D8). Observe-only polls, failing retries and deferrals
   inside the window don't. Under D6 as v1.14.0 built it, they did, and on
-  krateo-057 that was the cost that mattered: each chart upgrade put about 260
+  the production cluster that was the cost that mattered: each chart upgrade put about 260
   observe-only reconciles into the upgrade's trace, which the tail sampler
   kept whole (§13, D8).
 - **One extra reconcile per write.** The patch changes the resourceVersion,
@@ -1203,7 +1203,7 @@ The root's status follows how the pass ended:
     act, what the provider does under it, and its link back to the root, and
     the root's own trace has no act either.
   - **Krateo's own stamps are sampled** (`01`): observability checked them on
-    krateo-057.
+    the production cluster.
   - **A ratio sampler** would drop roots at random, and with them any act
     under a stamp it dropped upstream.
 - **core-provider** sets no sampler in code (`tracing.go:42-45`). No
@@ -1247,7 +1247,7 @@ The root's status follows how the pass ended:
     ConfigMap through `envFrom`, which can't carry a `fieldRef`. That's why
     observability added the Service at all (`service-local.yaml`, its header
     comment). A provider Deployment can use `env`.
-  - **On krateo-057,** observability verified the `-local` Service, release
+  - **On the production cluster,** observability verified the `-local` Service, release
     `otel-collector-daemonset` with 4 of 4 node endpoints, in its review on
     #60. installer sets it explicitly there for the composition controllers.
     core-provider's chart falls back to the headless
@@ -1273,7 +1273,7 @@ The root's status follows how the pass ended:
   the pass acts. An object polled every P seconds makes about
   `3.2 × 86400 / P` spans a day. With a 3-minute poll that's about 1,500 a day
   per object, so 200 objects make about 300K a day. alert-provider's routine
-  loop was 316K spans a day on krateo-057, 2.3 times the rest of the cluster,
+  loop was 316K spans a day on the production cluster, 2.3 times the rest of the cluster,
   and it was put under the tail sampler's 5% rule for that (observability's
   `charts/otel-collector-tailsampling/values.yaml`, the
   `outside-sampled-services` comment). A provider not listed in that rule is kept
@@ -1473,7 +1473,7 @@ on envtest, so the API server's own conflict handling is what's tested.
       cache, the default finalizer and the default critical updater. The
       marker reaches the API server, once written before the first act and
       once by the window's fallback. That's regression coverage for the
-      krateo-057 report, which wasn't a marker bug (§13, D8).
+      the production cluster's report, which wasn't a marker bug (§13, D8).
 
 ## 11. Adoption
 
@@ -1851,7 +1851,7 @@ So the marker is the traceparent alone, with no generation (§6.2).
 sampled-services list when it turns tracing on.** This was option (a). It's a
 step for observability, in §11.5. There's no sampler in code (§8). At §9's
 rate, 200 objects on a 3-minute poll make about 300K spans a day. That's
-arithmetic: the object counts on krateo-057 weren't checked. Rejected:
+arithmetic: the object counts on the production cluster weren't checked. Rejected:
 - (b) Head sampling, which loses whole Link-mode traces at random, errors
   included.
 - (c) Turning tracing on only while investigating.
@@ -1926,7 +1926,7 @@ the user, the same standard as core-provider's cdc.
     (`HTTP/internal/otlpconfig/options.go:84`).
 
 **D8. Every reconcile is its own trace; only the first act for a new value
-joins it** (2026-11-10, for v1.14.1). Decided by the user after krateo-057's
+joins it** (2026-11-10, for v1.14.1). Decided by the user after the production cluster's
 first day under v1.14.0, and re-confirmed once the facts below were
 corrected.
 - **What D6 got wrong.** D6 made every pass inside the window a child of a new
@@ -1935,7 +1935,7 @@ corrected.
   wrong for a value that its creator stamps on every object it writes, whether
   or not the object has anything to do. Then every observe-only poll of every
   such object joins the creator's trace for up to 10 minutes.
-- **The evidence on krateo-057.** These are cluster facts, as acmp and
+- **The evidence on the production cluster.** These are cluster facts, as acmp and
   observability report them; I don't touch clusters.
   - The composition-dynamic-controller stamps `krateo.io/traceparent` on every
     object it creates. With alert-provider 0.2.71, the reconciles of all 28
@@ -1988,7 +1988,7 @@ corrected.
     root is sampled, and the joined act span follows the stamp's sampled flag.
     A `00` stamp drops the act, what the provider does under it, and its link
     back to the root, and the root's own trace has no act either. Krateo's
-    stamps are `01` (observability checked krateo-057).
+    stamps are `01` (observability checked the production cluster).
   - **The rule for charts.** Charts set `OTEL_TRACES_SAMPLER` to
     `parentbased_always_on`, or leave it unset, which is the same. `always_on`
     is allowed and also records a first act under an unsampled stamp. Never a
@@ -2065,7 +2065,7 @@ Checked in source:
 
 Not checked:
 
-- **What krateo-057 runs**, checked by me: the env values, the object counts,
+- **What the production cluster runs**, checked by me: the env values, the object counts,
   and which endpoint each Deployment uses. I don't touch clusters. D8's
   numbers (28 Alerts, at least 3,204 spans, about 13 times the volume, about 260
   reconciles per upgrade, 28 of 28 markers by 08:11Z, Krateo's stamps

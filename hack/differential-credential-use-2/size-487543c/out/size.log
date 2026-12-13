@@ -1,9 +1,9 @@
 === RUN   TestModelStatelessSize
     size_test.go:30: size: probes 20000, cap 300000, seed 1794473206418999007
-=== RUN   TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-=== PAUSE TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-=== RUN   TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-=== PAUSE TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+=== RUN   TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+=== PAUSE TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+=== RUN   TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+=== PAUSE TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
 === RUN   TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
 === PAUSE TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
 === RUN   TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -36,7 +36,7 @@
 === PAUSE TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
 === RUN   TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
 === PAUSE TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-=== CONT  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+=== CONT  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
 === CONT  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
 === CONT  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
 === CONT  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -48,7 +48,7 @@
 === CONT  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
 === CONT  TestModelStatelessSize/acquire_against_release,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
 === CONT  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-=== CONT  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+=== CONT  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
 === CONT  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
 === CONT  TestModelStatelessSize/two_releasers,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
 === CONT  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -56,16 +56,16 @@
 === CONT  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving A {0,1} knuth probes=2000 mean=5.445e+05 rse=0.516 elapsed=10s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {0,1} knuth probes=2000 mean=3.122e+05 rse=0.191 elapsed=11s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {0,1} knuth probes=2000 mean=3.122e+05 rse=0.191 elapsed=11s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {0,1} knuth probes=2000 mean=8.144e+05 rse=0.348 elapsed=11s
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: deletions around the grace, small {0,1} knuth probes=2000 mean=2.722e+08 rse=0.428 elapsed=11s
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving A {1,0} knuth probes=2000 mean=9.547e+05 rse=0.670 elapsed=12s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {1,0} knuth probes=2000 mean=3.95e+05 rse=0.211 elapsed=13s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {1,0} knuth probes=2000 mean=3.95e+05 rse=0.211 elapsed=13s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {1,0} knuth probes=2000 mean=1.814e+06 rse=0.386 elapsed=13s
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -84,16 +84,16 @@
     size_test.go:110: size: teardown, interleaving A {0,1} knuth probes=4000 mean=4.776e+05 rse=0.312 elapsed=20s
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: two releasers {1,0} knuth probes=2000 mean=2.612e+10 rse=0.370 elapsed=21s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {0,1} knuth probes=4000 mean=3.42e+05 rse=0.154 elapsed=21s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {0,1} knuth probes=4000 mean=3.42e+05 rse=0.154 elapsed=21s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {0,1} knuth probes=4000 mean=6.237e+05 rse=0.247 elapsed=21s
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: deletions around the grace, small {0,1} knuth probes=4000 mean=1.569e+08 rse=0.373 elapsed=22s
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving A {1,0} knuth probes=4000 mean=8.907e+05 rse=0.450 elapsed=23s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {1,0} knuth probes=4000 mean=4.661e+05 rse=0.199 elapsed=25s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {1,0} knuth probes=4000 mean=4.661e+05 rse=0.199 elapsed=25s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {1,0} knuth probes=4000 mean=1.507e+06 rse=0.261 elapsed=25s
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -106,8 +106,8 @@
     size_test.go:110: size: acquire against release {1,0} knuth probes=4000 mean=2.293e+08 rse=0.588 elapsed=29s
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving A {0,1} knuth probes=6000 mean=4.62e+05 rse=0.241 elapsed=30s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {0,1} knuth probes=6000 mean=4.352e+05 rse=0.229 elapsed=31s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {0,1} knuth probes=6000 mean=4.352e+05 rse=0.229 elapsed=31s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {0,1} knuth probes=6000 mean=5.783e+05 rse=0.209 elapsed=32s
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -122,8 +122,8 @@
     size_test.go:110: size: two processes, shrunk {1,0} knuth probes=2000 mean=2.669e+12 rse=0.690 elapsed=35s
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: two releasers {0,1} knuth probes=4000 mean=1.214e+10 rse=0.267 elapsed=36s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {1,0} knuth probes=6000 mean=7.101e+05 rse=0.279 elapsed=36s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {1,0} knuth probes=6000 mean=7.101e+05 rse=0.279 elapsed=36s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {1,0} knuth probes=6000 mean=1.432e+06 rse=0.235 elapsed=37s
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -136,8 +136,8 @@
     size_test.go:110: size: teardown, interleaving A {0,1} knuth probes=8000 mean=4.153e+05 rse=0.204 elapsed=40s
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: two releasers {1,0} knuth probes=4000 mean=4.513e+10 rse=0.371 elapsed=40s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {0,1} knuth probes=8000 mean=4.533e+05 rse=0.184 elapsed=41s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {0,1} knuth probes=8000 mean=4.533e+05 rse=0.184 elapsed=41s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {0,1} knuth probes=8000 mean=5.442e+05 rse=0.174 elapsed=41s
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -146,16 +146,16 @@
     size_test.go:110: size: deletions around the grace, small {0,1} knuth probes=8000 mean=2.742e+08 rse=0.423 elapsed=43s
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving A {1,0} knuth probes=8000 mean=5.92e+05 rse=0.340 elapsed=45s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {1,0} knuth probes=8000 mean=6.2e+05 rse=0.241 elapsed=47s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {1,0} knuth probes=8000 mean=6.2e+05 rse=0.241 elapsed=47s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {1,0} knuth probes=8000 mean=1.248e+06 rse=0.207 elapsed=48s
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving A {0,1} knuth probes=10000 mean=4.546e+05 rse=0.211 elapsed=49s
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: acquire against release {0,1} knuth probes=6000 mean=2.267e+08 rse=0.299 elapsed=50s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {0,1} knuth probes=10000 mean=7.407e+05 rse=0.379 elapsed=51s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {0,1} knuth probes=10000 mean=7.407e+05 rse=0.379 elapsed=51s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {0,1} knuth probes=10000 mean=7.631e+05 rse=0.369 elapsed=51s
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -180,12 +180,12 @@
     size_test.go:110: size: teardown, interleaving A {0,1} knuth probes=12000 mean=4.424e+05 rse=0.187 elapsed=58s
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: two releasers {1,0} knuth probes=6000 mean=3.44e+10 rse=0.327 elapsed=58s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {1,0} knuth probes=10000 mean=5.9e+05 rse=0.208 elapsed=58s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {1,0} knuth probes=10000 mean=5.9e+05 rse=0.208 elapsed=58s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {1,0} knuth probes=10000 mean=1.112e+06 rse=0.187 elapsed=59s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {0,1} knuth probes=12000 mean=6.699e+05 rse=0.350 elapsed=1m0s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {0,1} knuth probes=12000 mean=6.699e+05 rse=0.350 elapsed=1m0s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {0,1} knuth probes=12000 mean=6.893e+05 rse=0.341 elapsed=1m0s
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -206,10 +206,10 @@
     size_test.go:110: size: two releasers {0,1} knuth probes=8000 mean=2.925e+10 rse=0.457 elapsed=1m8s
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: acquire against release {1,0} knuth probes=10000 mean=1.793e+08 rse=0.443 elapsed=1m8s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {1,0} knuth probes=12000 mean=1.151e+06 rse=0.507 elapsed=1m9s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {0,1} knuth probes=14000 mean=6.539e+05 rse=0.309 elapsed=1m9s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {1,0} knuth probes=12000 mean=1.151e+06 rse=0.507 elapsed=1m9s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {0,1} knuth probes=14000 mean=6.539e+05 rse=0.309 elapsed=1m9s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {1,0} knuth probes=12000 mean=1.874e+06 rse=0.420 elapsed=1m9s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -232,12 +232,12 @@
     size_test.go:110: size: two releasers {1,0} knuth probes=8000 mean=3.014e+10 rse=0.283 elapsed=1m15s
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: recreate behind a cached UID, small {1,0} knuth probes=6000 mean=1.296e+09 rse=0.514 elapsed=1m18s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {0,1} knuth probes=16000 mean=6.183e+05 rse=0.287 elapsed=1m18s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {0,1} knuth probes=16000 mean=6.183e+05 rse=0.287 elapsed=1m18s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {0,1} knuth probes=16000 mean=6.067e+05 rse=0.291 elapsed=1m18s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {1,0} knuth probes=14000 mean=1.078e+06 rse=0.466 elapsed=1m19s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {1,0} knuth probes=14000 mean=1.078e+06 rse=0.466 elapsed=1m19s
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: acquire against release {0,1} knuth probes=10000 mean=1.772e+08 rse=0.238 elapsed=1m19s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -258,14 +258,14 @@
     size_test.go:110: size: away and back, small, with a relist {0,1} knuth probes=10000 mean=4.498e+09 rse=0.179 elapsed=1m25s
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: away and back, small, with a relist {1,0} knuth probes=10000 mean=1.661e+10 rse=0.466 elapsed=1m25s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {0,1} knuth probes=18000 mean=5.802e+05 rse=0.271 elapsed=1m26s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {0,1} knuth probes=18000 mean=5.802e+05 rse=0.271 elapsed=1m26s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {0,1} knuth probes=18000 mean=5.739e+05 rse=0.274 elapsed=1m27s
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: two processes, shrunk {0,1} knuth probes=6000 mean=7.168e+10 rse=0.271 elapsed=1m28s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {1,0} knuth probes=16000 mean=1e+06 rse=0.439 elapsed=1m28s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {1,0} knuth probes=16000 mean=1e+06 rse=0.439 elapsed=1m28s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {1,0} knuth probes=16000 mean=1.672e+06 rse=0.355 elapsed=1m29s
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -281,9 +281,9 @@
     size_test.go:110: size: teardown, interleaving A {1,0} knuth probes=18000 mean=5.653e+05 rse=0.177 elapsed=1m33s
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: acquire against release {0,1} knuth probes=12000 mean=1.727e+08 rse=0.208 elapsed=1m33s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {0,1} knuth probes=20000 mean=5.569e+05 rse=0.255 elapsed=1m35s
-    size_test.go:117: size: teardown, krateo-057 {0,1} knuth final probes=20000 mean=5.569e+05 rse=0.255 rate=211.1/s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {0,1} knuth probes=20000 mean=5.569e+05 rse=0.255 elapsed=1m35s
+    size_test.go:117: size: teardown, namespace first {0,1} knuth final probes=20000 mean=5.569e+05 rse=0.255 rate=211.1/s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {0,1} knuth probes=20000 mean=5.655e+05 rse=0.254 elapsed=1m35s
     size_test.go:117: size: teardown, interleaving B {0,1} knuth final probes=20000 mean=5.655e+05 rse=0.254 rate=210.0/s
@@ -295,8 +295,8 @@
     size_test.go:110: size: recreate behind a cached UID, small {0,1} knuth probes=8000 mean=9.087e+08 rse=0.260 elapsed=1m36s
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: two releasers {0,1} knuth probes=12000 mean=2.252e+10 rse=0.397 elapsed=1m37s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {1,0} knuth probes=18000 mean=9.545e+05 rse=0.410 elapsed=1m38s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {1,0} knuth probes=18000 mean=9.545e+05 rse=0.410 elapsed=1m38s
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: deletions around the grace, small {0,1} knuth probes=20000 mean=3.442e+08 rse=0.334 elapsed=1m39s
     size_test.go:117: size: deletions around the grace, small {0,1} knuth final probes=20000 mean=3.442e+08 rse=0.334 rate=203.0/s
@@ -319,9 +319,9 @@
     size_test.go:110: size: acquire against release {0,1} knuth probes=14000 mean=1.684e+08 rse=0.189 elapsed=1m48s
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: two releasers {1,0} knuth probes=12000 mean=4.881e+10 rse=0.279 elapsed=1m48s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:110: size: teardown, krateo-057 {1,0} knuth probes=20000 mean=8.879e+05 rse=0.396 elapsed=1m49s
-    size_test.go:117: size: teardown, krateo-057 {1,0} knuth final probes=20000 mean=8.879e+05 rse=0.396 rate=184.2/s
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:110: size: teardown, namespace first {1,0} knuth probes=20000 mean=8.879e+05 rse=0.396 elapsed=1m49s
+    size_test.go:117: size: teardown, namespace first {1,0} knuth final probes=20000 mean=8.879e+05 rse=0.396 rate=184.2/s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: teardown, interleaving B {1,0} knuth probes=20000 mean=1.684e+06 rse=0.295 elapsed=1m50s
     size_test.go:117: size: teardown, interleaving B {1,0} knuth final probes=20000 mean=1.684e+06 rse=0.295 rate=181.9/s
@@ -378,8 +378,8 @@
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:110: size: acquire against release {0,1} knuth probes=20000 mean=1.716e+08 rse=0.163 elapsed=2m34s
     size_test.go:117: size: acquire against release {0,1} knuth final probes=20000 mean=1.716e+08 rse=0.163 rate=130.2/s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=10000 elapsed=1m4s rate=156.1/s position=0.0004941 est=2.024e+07
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=10000 elapsed=1m4s rate=156.1/s position=0.0004941 est=2.024e+07
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: two processes, shrunk {1,0} knuth probes=10000 mean=1.595e+12 rse=0.459 elapsed=2m39s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -408,8 +408,8 @@
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: two releasers {1,0} knuth probes=20000 mean=7.981e+10 rse=0.358 elapsed=3m1s
     size_test.go:117: size: two releasers {1,0} knuth final probes=20000 mean=7.981e+10 rse=0.358 rate=110.6/s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=10000 elapsed=1m17s rate=130.5/s position=0.004078 est=2.452e+06
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=10000 elapsed=1m17s rate=130.5/s position=0.004078 est=2.452e+06
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {1,0} dfs runs=10000 elapsed=1m8s rate=146.9/s position=8.038e-05 est=1.244e+08
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -428,8 +428,8 @@
     size_test.go:110: size: recreate behind a cached UID, small {0,1} knuth probes=18000 mean=1.082e+09 rse=0.235 elapsed=3m41s
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: two processes, shrunk {1,0} knuth probes=14000 mean=1.272e+12 rse=0.415 elapsed=3m49s
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=20000 elapsed=2m15s rate=148.3/s position=0.002315 est=8.64e+06
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=20000 elapsed=2m15s rate=148.3/s position=0.002315 est=8.64e+06
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:110: size: recreate behind a cached UID, small {1,0} knuth probes=18000 mean=7.915e+08 rse=0.289 elapsed=3m50s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -456,8 +456,8 @@
     size_test.go:110: size: two processes, shrunk {0,1} knuth probes=18000 mean=6.239e+11 rse=0.612 elapsed=4m27s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=20000 elapsed=2m39s rate=125.9/s position=0.004373 est=4.574e+06
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=20000 elapsed=2m44s rate=121.8/s position=0.004587 est=4.36e+06
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=20000 elapsed=2m44s rate=121.8/s position=0.004587 est=4.36e+06
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two releasers {0,1} dfs runs=10000 elapsed=1m57s rate=85.2/s position=5.155e-07 est=1.94e+10
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -477,8 +477,8 @@
     size_test.go:132: size: away and back, small, with a relist {0,1} dfs runs=10000 elapsed=2m16s rate=73.7/s position=5.263e-11 est=1.9e+14
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=30000 elapsed=3m19s rate=151.0/s position=0.05653 est=5.307e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=30000 elapsed=3m27s rate=145.1/s position=0.01115 est=2.691e+06
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=30000 elapsed=3m27s rate=145.1/s position=0.01115 est=2.691e+06
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=30000 elapsed=3m27s rate=145.2/s position=0.01114 est=2.693e+06
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -490,12 +490,12 @@
     size_test.go:117: size: two processes, shrunk {1,0} knuth final probes=20000 mean=1.079e+12 rse=0.349 rate=59.1/s
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=30000 elapsed=4m7s rate=121.5/s position=0.00762 est=3.937e+06
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=30000 elapsed=4m11s rate=119.3/s position=0.008044 est=3.729e+06
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=30000 elapsed=4m11s rate=119.3/s position=0.008044 est=3.729e+06
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {0,1} dfs runs=40000 elapsed=4m30s rate=148.1/s position=0.05609 est=7.131e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=40000 elapsed=4m41s rate=142.4/s position=0.05609 est=7.131e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=40000 elapsed=4m41s rate=142.4/s position=0.05609 est=7.131e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=40000 elapsed=4m34s rate=146.0/s position=0.07431 est=5.383e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -526,12 +526,12 @@
     size_test.go:132: size: acquire against release {0,1} dfs runs=20000 elapsed=4m57s rate=67.4/s position=6.341e-09 est=3.154e+12
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=50000 elapsed=5m51s rate=142.6/s position=0.1071 est=4.668e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=50000 elapsed=6m0s rate=139.1/s position=0.06958 est=7.186e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=50000 elapsed=6m0s rate=139.1/s position=0.06958 est=7.186e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=50000 elapsed=5m59s rate=139.1/s position=0.06948 est=7.196e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=40000 elapsed=5m47s rate=115.4/s position=0.01951 est=2.05e+06
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=40000 elapsed=5m47s rate=115.4/s position=0.01951 est=2.05e+06
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {1,0} dfs runs=50000 elapsed=6m15s rate=133.3/s position=0.0003916 est=1.277e+08
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -542,8 +542,8 @@
     size_test.go:132: size: two processes, shrunk {0,1} dfs runs=10000 elapsed=3m27s rate=48.2/s position=3.91e-18 est=2.558e+21
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two releasers {1,0} dfs runs=30000 elapsed=5m40s rate=88.3/s position=1.375e-05 est=2.181e+09
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=60000 elapsed=7m10s rate=139.6/s position=0.1235 est=4.857e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=60000 elapsed=7m10s rate=139.6/s position=0.1235 est=4.857e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=60000 elapsed=7m5s rate=141.2/s position=0.1852 est=3.24e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -556,8 +556,8 @@
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=50000 elapsed=7m11s rate=116.0/s position=0.01943 est=2.573e+06
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: acquire against release {1,0} dfs runs=30000 elapsed=6m53s rate=72.6/s position=1.827e-06 est=1.642e+10
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=50000 elapsed=7m20s rate=113.5/s position=0.02005 est=2.494e+06
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=50000 elapsed=7m20s rate=113.5/s position=0.02005 est=2.494e+06
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: recreate behind a cached UID, small {0,1} dfs runs=20000 elapsed=5m2s rate=66.2/s position=5.212e-07 est=3.837e+10
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -574,16 +574,16 @@
     size_test.go:132: size: away and back, small, with a relist {0,1} dfs runs=30000 elapsed=7m12s rate=69.4/s position=5.606e-11 est=5.352e+14
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=70000 elapsed=8m26s rate=138.5/s position=0.1667 est=4.199e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=70000 elapsed=8m27s rate=138.0/s position=0.167 est=4.191e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=70000 elapsed=8m27s rate=138.0/s position=0.167 est=4.191e+05
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: acquire against release {0,1} dfs runs=30000 elapsed=7m32s rate=66.4/s position=6.645e-09 est=4.515e+12
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=70000 elapsed=8m25s rate=138.5/s position=0.1874 est=3.735e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=60000 elapsed=8m44s rate=114.6/s position=0.01985 est=3.023e+06
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=60000 elapsed=8m49s rate=113.5/s position=0.05696 est=1.053e+06
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=60000 elapsed=8m49s rate=113.5/s position=0.05696 est=1.053e+06
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two releasers {1,0} dfs runs=40000 elapsed=7m38s rate=87.4/s position=1.995e-05 est=2.005e+09
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -592,8 +592,8 @@
     size_test.go:132: size: deletions around the grace, small {1,0} dfs runs=70000 elapsed=9m0s rate=129.6/s position=0.0003976 est=1.761e+08
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two releasers {0,1} dfs runs=40000 elapsed=8m26s rate=79.0/s position=5.553e-07 est=7.203e+10
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=80000 elapsed=9m34s rate=139.5/s position=0.2361 est=3.388e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=80000 elapsed=9m34s rate=139.5/s position=0.2361 est=3.388e+05
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {0,1} dfs runs=70000 elapsed=9m38s rate=121.2/s position=2.268e-05 est=3.086e+09
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -614,12 +614,12 @@
     size_test.go:132: size: teardown, interleaving A {0,1} dfs runs=90000 elapsed=10m26s rate=143.8/s position=0.2502 est=3.598e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=70000 elapsed=10m14s rate=114.1/s position=0.05607 est=1.248e+06
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=70000 elapsed=10m19s rate=113.0/s position=0.08102 est=8.64e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=70000 elapsed=10m19s rate=113.0/s position=0.08102 est=8.64e+05
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two processes, shrunk {1,0} dfs runs=20000 elapsed=6m30s rate=51.3/s position=4.069e-11 est=4.915e+14
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=90000 elapsed=10m44s rate=139.7/s position=0.2501 est=3.599e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=90000 elapsed=10m44s rate=139.7/s position=0.2501 est=3.599e+05
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {1,0} dfs runs=80000 elapsed=10m22s rate=128.6/s position=0.0004034 est=1.983e+08
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -642,12 +642,12 @@
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=80000 elapsed=11m45s rate=113.5/s position=0.05685 est=1.407e+06
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=100000 elapsed=12m1s rate=138.7/s position=0.2502 est=3.998e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=100000 elapsed=12m4s rate=138.2/s position=0.2505 est=3.991e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=100000 elapsed=12m4s rate=138.2/s position=0.2505 est=3.991e+05
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {1,0} dfs runs=90000 elapsed=11m44s rate=127.8/s position=0.0004149 est=2.169e+08
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=80000 elapsed=12m4s rate=110.6/s position=0.08111 est=9.863e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=80000 elapsed=12m4s rate=110.6/s position=0.08111 est=9.863e+05
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: acquire against release {1,0} dfs runs=50000 elapsed=11m46s rate=70.9/s position=2.367e-06 est=2.112e+10
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -668,8 +668,8 @@
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=110000 elapsed=13m21s rate=137.4/s position=0.2505 est=4.391e+05
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: away and back, small, with a relist {0,1} dfs runs=50000 elapsed=12m12s rate=68.3/s position=5.867e-11 est=8.522e+14
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=110000 elapsed=13m23s rate=136.9/s position=0.2511 est=4.381e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=110000 elapsed=13m23s rate=136.9/s position=0.2511 est=4.381e+05
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {1,0} dfs runs=100000 elapsed=13m6s rate=127.2/s position=0.0004176 est=2.395e+08
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -684,16 +684,16 @@
     size_test.go:132: size: two releasers {0,1} dfs runs=60000 elapsed=12m44s rate=78.5/s position=6.604e-07 est=9.085e+10
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two processes, shrunk {0,1} dfs runs=30000 elapsed=10m24s rate=48.1/s position=1.433e-17 est=2.093e+21
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=90000 elapsed=13m42s rate=109.5/s position=0.08258 est=1.09e+06
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=90000 elapsed=13m42s rate=109.5/s position=0.08258 est=1.09e+06
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {0,1} dfs runs=100000 elapsed=13m56s rate=119.6/s position=2.48e-05 est=4.032e+09
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {0,1} dfs runs=120000 elapsed=14m17s rate=140.1/s position=0.2552 est=4.701e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=120000 elapsed=14m41s rate=136.3/s position=0.251 est=4.78e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=120000 elapsed=14m42s rate=136.0/s position=0.2548 est=4.709e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=120000 elapsed=14m42s rate=136.0/s position=0.2548 est=4.709e+05
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: away and back, small, with a relist {1,0} dfs runs=60000 elapsed=13m33s rate=73.8/s position=7.69e-08 est=7.802e+11
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -710,16 +710,16 @@
     size_test.go:132: size: recreate behind a cached UID, small {1,0} dfs runs=50000 elapsed=12m28s rate=66.9/s position=0.000647 est=7.728e+07
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: recreate behind a cached UID, small {0,1} dfs runs=50000 elapsed=12m43s rate=65.6/s position=1.433e-06 est=3.49e+10
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=100000 elapsed=15m10s rate=109.9/s position=0.1677 est=5.964e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=100000 elapsed=15m10s rate=109.9/s position=0.1677 est=5.964e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {0,1} dfs runs=130000 elapsed=15m30s rate=139.9/s position=0.2798 est=4.646e+05
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {0,1} dfs runs=110000 elapsed=15m25s rate=119.0/s position=2.492e-05 est=4.415e+09
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: away and back, small, with a relist {0,1} dfs runs=60000 elapsed=14m41s rate=68.1/s position=6.743e-11 est=8.898e+14
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=130000 elapsed=15m57s rate=135.9/s position=0.2798 est=4.647e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=130000 elapsed=15m57s rate=135.9/s position=0.2798 est=4.647e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=130000 elapsed=15m58s rate=135.7/s position=0.2548 est=5.102e+05
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -734,8 +734,8 @@
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=110000 elapsed=16m15s rate=112.8/s position=0.07964 est=1.381e+06
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {0,1} dfs runs=140000 elapsed=16m40s rate=140.0/s position=0.2857 est=4.9e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=110000 elapsed=16m39s rate=110.1/s position=0.1857 est=5.923e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=110000 elapsed=16m39s rate=110.1/s position=0.1857 est=5.923e+05
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {0,1} dfs runs=120000 elapsed=16m52s rate=118.6/s position=2.493e-05 est=4.813e+09
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -746,8 +746,8 @@
     size_test.go:132: size: two releasers {1,0} dfs runs=80000 elapsed=15m39s rate=85.2/s position=3.289e-05 est=2.432e+09
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: acquire against release {1,0} dfs runs=70000 elapsed=16m37s rate=70.2/s position=2.856e-06 est=2.451e+10
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=140000 elapsed=17m13s rate=135.5/s position=0.2844 est=4.923e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=140000 elapsed=17m13s rate=135.5/s position=0.2844 est=4.923e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=140000 elapsed=17m13s rate=135.6/s position=0.2786 est=5.025e+05
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -770,12 +770,12 @@
     size_test.go:132: size: away and back, small, with a relist {0,1} dfs runs=70000 elapsed=17m11s rate=67.9/s position=8.708e-11 est=8.038e+14
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {0,1} dfs runs=130000 elapsed=18m18s rate=118.4/s position=2.502e-05 est=5.196e+09
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=150000 elapsed=18m29s rate=135.2/s position=0.2859 est=5.247e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=150000 elapsed=18m29s rate=135.2/s position=0.2859 est=5.247e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=150000 elapsed=18m31s rate=135.0/s position=0.2799 est=5.359e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=120000 elapsed=18m20s rate=109.1/s position=0.1922 est=6.245e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=120000 elapsed=18m20s rate=109.1/s position=0.1922 est=6.245e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=150000 elapsed=18m39s rate=134.1/s position=0.3056 est=4.908e+05
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -796,14 +796,14 @@
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=130000 elapsed=19m31s rate=111.0/s position=0.09229 est=1.409e+06
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {0,1} dfs runs=140000 elapsed=19m45s rate=118.2/s position=2.549e-05 est=5.492e+09
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=160000 elapsed=19m50s rate=134.5/s position=0.2867 est=5.581e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=160000 elapsed=19m50s rate=134.5/s position=0.2867 est=5.581e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=160000 elapsed=19m57s rate=133.6/s position=0.3128 est=5.115e+05
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: recreate behind a cached UID, small {1,0} dfs runs=70000 elapsed=17m32s rate=66.6/s position=0.001368 est=5.118e+07
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=130000 elapsed=20m1s rate=108.3/s position=0.1926 est=6.749e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=130000 elapsed=20m1s rate=108.3/s position=0.1926 est=6.749e+05
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {1,0} dfs runs=150000 elapsed=19m55s rate=125.5/s position=0.0004639 est=3.233e+08
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -820,8 +820,8 @@
     size_test.go:132: size: away and back, small, with a relist {0,1} dfs runs=80000 elapsed=19m41s rate=67.7/s position=8.983e-11 est=8.906e+14
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=170000 elapsed=21m6s rate=134.3/s position=0.2859 est=5.945e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=170000 elapsed=21m8s rate=134.1/s position=0.2905 est=5.852e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=170000 elapsed=21m8s rate=134.1/s position=0.2905 est=5.852e+05
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two releasers {1,0} dfs runs=100000 elapsed=19m43s rate=84.5/s position=3.3e-05 est=3.031e+09
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -830,8 +830,8 @@
     size_test.go:132: size: deletions around the grace, small {0,1} dfs runs=150000 elapsed=21m12s rate=118.0/s position=2.55e-05 est=5.882e+09
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=170000 elapsed=21m13s rate=133.5/s position=0.315 est=5.396e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=140000 elapsed=21m24s rate=109.0/s position=0.2344 est=5.973e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=140000 elapsed=21m24s rate=109.0/s position=0.2344 est=5.973e+05
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {1,0} dfs runs=160000 elapsed=21m15s rate=125.5/s position=0.00051 est=3.137e+08
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -842,8 +842,8 @@
     size_test.go:132: size: teardown, interleaving A {0,1} dfs runs=180000 elapsed=21m49s rate=137.5/s position=0.2917 est=6.17e+05
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: acquire against release {1,0} dfs runs=90000 elapsed=21m28s rate=69.9/s position=4.348e-06 est=2.07e+10
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=180000 elapsed=22m26s rate=133.7/s position=0.2917 est=6.171e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=180000 elapsed=22m26s rate=133.7/s position=0.2917 est=6.171e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=180000 elapsed=22m26s rate=133.8/s position=0.2867 est=6.278e+05
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -866,14 +866,14 @@
     size_test.go:132: size: two releasers {1,0} dfs runs=110000 elapsed=21m45s rate=84.3/s position=3.306e-05 est=3.327e+09
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: away and back, small, with a relist {0,1} dfs runs=90000 elapsed=22m9s rate=67.7/s position=9.051e-11 est=9.944e+14
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=150000 elapsed=23m8s rate=108.0/s position=0.2345 est=6.398e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=150000 elapsed=23m8s rate=108.0/s position=0.2345 est=6.398e+05
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two processes, shrunk {1,0} dfs runs=60000 elapsed=19m30s rate=51.3/s position=4.277e-10 est=1.403e+14
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=190000 elapsed=23m43s rate=133.5/s position=0.2905 est=6.54e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=190000 elapsed=23m47s rate=133.2/s position=0.2918 est=6.51e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=190000 elapsed=23m47s rate=133.2/s position=0.2918 est=6.51e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=190000 elapsed=23m45s rate=133.3/s position=0.3294 est=5.768e+05
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -894,12 +894,12 @@
     size_test.go:132: size: acquire against release {1,0} dfs runs=100000 elapsed=23m54s rate=69.7/s position=5.105e-06 est=1.959e+10
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two releasers {0,1} dfs runs=110000 elapsed=23m37s rate=77.6/s position=9.12e-07 est=1.206e+11
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=160000 elapsed=24m45s rate=107.7/s position=0.2358 est=6.786e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=160000 elapsed=24m45s rate=107.7/s position=0.2358 est=6.786e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=200000 elapsed=25m2s rate=133.2/s position=0.2917 est=6.856e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=200000 elapsed=25m6s rate=132.8/s position=0.2925 est=6.838e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=200000 elapsed=25m6s rate=132.8/s position=0.2925 est=6.838e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=200000 elapsed=25m2s rate=133.2/s position=0.3314 est=6.036e+05
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -924,10 +924,10 @@
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=210000 elapsed=26m22s rate=132.8/s position=0.2918 est=7.196e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=210000 elapsed=26m17s rate=133.1/s position=0.333 est=6.306e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=210000 elapsed=26m26s rate=132.4/s position=0.2929 est=7.17e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=170000 elapsed=26m27s rate=107.1/s position=0.2431 est=6.994e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=210000 elapsed=26m26s rate=132.4/s position=0.2929 est=7.17e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=170000 elapsed=26m27s rate=107.1/s position=0.2431 est=6.994e+05
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two processes, shrunk {1,0} dfs runs=70000 elapsed=22m45s rate=51.3/s position=4.977e-10 est=1.407e+14
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -952,8 +952,8 @@
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=220000 elapsed=27m33s rate=133.1/s position=0.3349 est=6.568e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=220000 elapsed=27m41s rate=132.5/s position=0.2925 est=7.522e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=220000 elapsed=27m45s rate=132.1/s position=0.2933 est=7.501e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=220000 elapsed=27m45s rate=132.1/s position=0.2933 est=7.501e+05
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: recreate behind a cached UID, small {1,0} dfs runs=100000 elapsed=25m14s rate=66.0/s position=0.001463 est=6.833e+07
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -962,8 +962,8 @@
     size_test.go:132: size: teardown, interleaving A {0,1} dfs runs=230000 elapsed=28m16s rate=135.6/s position=0.2935 est=7.835e+05
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: away and back, small, with a relist {0,1} dfs runs=110000 elapsed=27m7s rate=67.6/s position=9.312e-11 est=1.181e+15
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=180000 elapsed=28m8s rate=106.7/s position=0.2436 est=7.391e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=180000 elapsed=28m8s rate=106.7/s position=0.2436 est=7.391e+05
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {1,0} dfs runs=210000 elapsed=28m0s rate=125.0/s position=0.0006945 est=3.024e+08
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -978,8 +978,8 @@
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=230000 elapsed=29m0s rate=132.2/s position=0.2929 est=7.853e+05
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two releasers {0,1} dfs runs=130000 elapsed=27m56s rate=77.6/s position=1.019e-06 est=1.276e+11
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=230000 elapsed=29m5s rate=131.8/s position=0.2935 est=7.836e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=230000 elapsed=29m5s rate=131.8/s position=0.2935 est=7.836e+05
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two releasers {1,0} dfs runs=140000 elapsed=27m50s rate=83.8/s position=3.323e-05 est=4.213e+09
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -992,8 +992,8 @@
     size_test.go:132: size: deletions around the grace, small {1,0} dfs runs=220000 elapsed=29m25s rate=124.6/s position=0.000695 est=3.166e+08
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {0,1} dfs runs=210000 elapsed=29m48s rate=117.5/s position=3.054e-05 est=6.876e+09
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=190000 elapsed=29m47s rate=106.3/s position=0.2436 est=7.8e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=190000 elapsed=29m47s rate=106.3/s position=0.2436 est=7.8e+05
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two processes, shrunk {1,0} dfs runs=80000 elapsed=25m59s rate=51.3/s position=5.062e-10 est=1.58e+14
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -1002,8 +1002,8 @@
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=200000 elapsed=30m3s rate=110.9/s position=0.2225 est=8.99e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=240000 elapsed=30m20s rate=131.9/s position=0.2932 est=8.185e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=240000 elapsed=30m26s rate=131.4/s position=0.2936 est=8.174e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=240000 elapsed=30m26s rate=131.4/s position=0.2936 est=8.174e+05
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: recreate behind a cached UID, small {1,0} dfs runs=110000 elapsed=27m48s rate=65.9/s position=0.001531 est=7.185e+07
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -1026,16 +1026,16 @@
     size_test.go:132: size: deletions around the grace, small {0,1} dfs runs=220000 elapsed=31m14s rate=117.4/s position=3.058e-05 est=7.195e+09
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=250000 elapsed=31m19s rate=133.0/s position=0.3416 est=7.318e+05
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=200000 elapsed=31m19s rate=106.5/s position=0.2444 est=8.182e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=200000 elapsed=31m19s rate=106.5/s position=0.2444 est=8.182e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=250000 elapsed=31m40s rate=131.6/s position=0.2934 est=8.521e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=210000 elapsed=31m27s rate=111.3/s position=0.2241 est=9.371e+05
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: acquire against release {1,0} dfs runs=130000 elapsed=31m10s rate=69.5/s position=7.02e-06 est=1.852e+10
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=250000 elapsed=31m50s rate=130.9/s position=0.2936 est=8.514e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=250000 elapsed=31m50s rate=130.9/s position=0.2936 est=8.514e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {0,1} dfs runs=260000 elapsed=32m9s rate=134.8/s position=0.2967 est=8.764e+05
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -1052,8 +1052,8 @@
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=260000 elapsed=33m1s rate=131.3/s position=0.2936 est=8.856e+05
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: recreate behind a cached UID, small {1,0} dfs runs=120000 elapsed=30m19s rate=66.0/s position=0.001614 est=7.435e+07
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=260000 elapsed=33m6s rate=130.9/s position=0.2966 est=8.766e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=260000 elapsed=33m6s rate=130.9/s position=0.2966 est=8.766e+05
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: away and back, small, with a relist {1,0} dfs runs=140000 elapsed=31m57s rate=73.0/s position=3.401e-07 est=4.117e+11
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -1062,8 +1062,8 @@
     size_test.go:132: size: away and back, small, with a relist {0,1} dfs runs=130000 elapsed=32m5s rate=67.5/s position=1.04e-10 est=1.25e+15
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two processes, shrunk {1,0} dfs runs=90000 elapsed=29m13s rate=51.3/s position=5.316e-10 est=1.693e+14
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=210000 elapsed=33m3s rate=105.9/s position=0.2445 est=8.589e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=210000 elapsed=33m3s rate=105.9/s position=0.2445 est=8.589e+05
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two releasers {1,0} dfs runs=160000 elapsed=31m54s rate=83.6/s position=3.324e-05 est=4.813e+09
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -1080,8 +1080,8 @@
     size_test.go:132: size: deletions around the grace, small {0,1} dfs runs=240000 elapsed=34m7s rate=117.2/s position=3.169e-05 est=7.573e+09
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=230000 elapsed=34m9s rate=112.3/s position=0.229 est=1.005e+06
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=270000 elapsed=34m25s rate=130.7/s position=0.2968 est=9.096e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=270000 elapsed=34m25s rate=130.7/s position=0.2968 est=9.096e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=270000 elapsed=34m25s rate=130.7/s position=0.2936 est=9.196e+05
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -1090,8 +1090,8 @@
     size_test.go:132: size: teardown, interleaving A {0,1} dfs runs=280000 elapsed=34m45s rate=134.3/s position=0.297 est=9.428e+05
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: acquire against release {0,1} dfs runs=130000 elapsed=33m45s rate=64.2/s position=1.066e-08 est=1.219e+13
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=220000 elapsed=34m41s rate=105.7/s position=0.2454 est=8.966e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=220000 elapsed=34m41s rate=105.7/s position=0.2454 est=8.966e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=280000 elapsed=35m7s rate=132.9/s position=0.365 est=7.672e+05
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -1112,14 +1112,14 @@
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=280000 elapsed=35m43s rate=130.7/s position=0.2947 est=9.5e+05
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: away and back, small, with a relist {0,1} dfs runs=140000 elapsed=34m34s rate=67.5/s position=1.058e-10 est=1.323e+15
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=280000 elapsed=35m46s rate=130.5/s position=0.297 est=9.429e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=280000 elapsed=35m46s rate=130.5/s position=0.297 est=9.429e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {0,1} dfs runs=290000 elapsed=36m6s rate=133.9/s position=0.2971 est=9.762e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=240000 elapsed=35m49s rate=111.7/s position=0.2311 est=1.038e+06
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=230000 elapsed=36m8s rate=106.1/s position=0.2523 est=9.117e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=230000 elapsed=36m8s rate=106.1/s position=0.2523 est=9.117e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {1,0} dfs runs=290000 elapsed=36m20s rate=133.0/s position=0.4037 est=7.183e+05
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -1132,8 +1132,8 @@
     size_test.go:132: size: teardown, interleaving B {0,1} dfs runs=290000 elapsed=37m0s rate=130.6/s position=0.2966 est=9.776e+05
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {0,1} dfs runs=260000 elapsed=37m1s rate=117.1/s position=3.178e-05 est=8.182e+09
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=290000 elapsed=37m7s rate=130.2/s position=0.297 est=9.764e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=290000 elapsed=37m7s rate=130.2/s position=0.297 est=9.764e+05
 === NAME  TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving A {0,1} dfs runs=300000 elapsed=37m16s rate=134.2/s position=0.3053 est=9.828e+05
     size_test.go:132: size: teardown, interleaving A {0,1} dfs capped runs=300000 elapsed=37m16s rate=134.2/s position=0.3053 est=9.828e+05
@@ -1152,8 +1152,8 @@
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=250000 elapsed=37m29s rate=111.1/s position=0.2313 est=1.081e+06
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two processes, shrunk {0,1} dfs runs=100000 elapsed=34m28s rate=48.4/s position=9.603e-17 est=1.041e+21
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=240000 elapsed=37m40s rate=106.2/s position=0.2531 est=9.484e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=240000 elapsed=37m40s rate=106.2/s position=0.2531 est=9.484e+05
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: recreate behind a cached UID, small {1,0} dfs runs=140000 elapsed=35m20s rate=66.0/s position=0.001957 est=7.153e+07
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -1167,17 +1167,17 @@
     size_test.go:132: size: teardown, interleaving B {0,1} dfs capped runs=300000 elapsed=38m14s rate=130.8/s position=0.2968 est=1.011e+06
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {0,1} dfs runs=270000 elapsed=38m19s rate=117.5/s position=3.192e-05 est=8.458e+09
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs runs=300000 elapsed=38m23s rate=130.3/s position=0.297 est=1.01e+06
-    size_test.go:132: size: teardown, krateo-057 {0,1} dfs capped runs=300000 elapsed=38m23s rate=130.3/s position=0.297 est=1.01e+06
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {0,1} dfs runs=300000 elapsed=38m23s rate=130.3/s position=0.297 est=1.01e+06
+    size_test.go:132: size: teardown, namespace first {0,1} dfs capped runs=300000 elapsed=38m23s rate=130.3/s position=0.297 est=1.01e+06
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: acquire against release {1,0} dfs runs=160000 elapsed=38m11s rate=69.8/s position=1.013e-05 est=1.579e+10
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=260000 elapsed=38m47s rate=111.7/s position=0.2389 est=1.088e+06
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two releasers {1,0} dfs runs=190000 elapsed=37m37s rate=84.2/s position=3.33e-05 est=5.706e+09
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=250000 elapsed=38m56s rate=107.0/s position=0.2553 est=9.791e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=250000 elapsed=38m56s rate=107.0/s position=0.2553 est=9.791e+05
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {1,0} dfs runs=290000 elapsed=38m53s rate=124.3/s position=0.0007053 est=4.112e+08
 === NAME  TestModelStatelessSize/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -1201,8 +1201,8 @@
     size_test.go:132: size: deletions around the grace, small {1,0} dfs capped runs=300000 elapsed=40m1s rate=125.0/s position=0.0007054 est=4.253e+08
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=270000 elapsed=40m9s rate=112.1/s position=0.239 est=1.13e+06
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=260000 elapsed=40m12s rate=107.8/s position=0.256 est=1.015e+06
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=260000 elapsed=40m12s rate=107.8/s position=0.256 est=1.015e+06
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: deletions around the grace, small {0,1} dfs runs=290000 elapsed=40m32s rate=119.2/s position=4.549e-05 est=6.375e+09
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -1217,8 +1217,8 @@
     size_test.go:132: size: away and back, small, with a relist {1,0} dfs runs=180000 elapsed=40m8s rate=74.8/s position=6.175e-07 est=2.915e+11
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: acquire against release {0,1} dfs runs=160000 elapsed=40m35s rate=65.7/s position=1.093e-08 est=1.463e+13
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=270000 elapsed=41m22s rate=108.8/s position=0.2646 est=1.02e+06
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=270000 elapsed=41m22s rate=108.8/s position=0.2646 est=1.02e+06
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: teardown, interleaving B {1,0} dfs runs=280000 elapsed=41m23s rate=112.8/s position=0.2393 est=1.17e+06
 === NAME  TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -1236,8 +1236,8 @@
     size_test.go:132: size: recreate behind a cached UID, small {0,1} dfs runs=160000 elapsed=39m34s rate=67.4/s position=3.077e-06 est=5.2e+10
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: acquire against release {1,0} dfs runs=180000 elapsed=41m51s rate=71.7/s position=1.358e-05 est=1.325e+10
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=280000 elapsed=42m26s rate=110.0/s position=0.2871 est=9.754e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=280000 elapsed=42m26s rate=110.0/s position=0.2871 est=9.754e+05
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two releasers {0,1} dfs runs=200000 elapsed=41m35s rate=80.2/s position=1.152e-06 est=1.736e+11
 === NAME  TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -1252,8 +1252,8 @@
     size_test.go:132: size: two releasers {1,0} dfs runs=220000 elapsed=42m4s rate=87.2/s position=3.343e-05 est=6.58e+09
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     size_test.go:132: size: away and back, small, with a relist {0,1} dfs runs=180000 elapsed=42m32s rate=70.5/s position=1.139e-10 est=1.581e+15
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=290000 elapsed=43m32s rate=111.0/s position=0.2928 est=9.905e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=290000 elapsed=43m32s rate=111.0/s position=0.2928 est=9.905e+05
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: recreate behind a cached UID, small {1,0} dfs runs=170000 elapsed=41m5s rate=69.0/s position=0.002038 est=8.342e+07
 === NAME  TestModelStatelessSize/recreate_behind_a_cached_UID,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -1269,9 +1269,9 @@
     size_test.go:132: size: two releasers {0,1} dfs runs=210000 elapsed=43m6s rate=81.2/s position=1.164e-06 est=1.804e+11
 === NAME  TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: away and back, small, with a relist {1,0} dfs runs=200000 elapsed=43m21s rate=76.9/s position=9.676e-07 est=2.067e+11
-=== NAME  TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs runs=300000 elapsed=44m34s rate=112.2/s position=0.3108 est=9.654e+05
-    size_test.go:132: size: teardown, krateo-057 {1,0} dfs capped runs=300000 elapsed=44m34s rate=112.2/s position=0.3108 est=9.654e+05
+=== NAME  TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+    size_test.go:132: size: teardown, namespace first {1,0} dfs runs=300000 elapsed=44m34s rate=112.2/s position=0.3108 est=9.654e+05
+    size_test.go:132: size: teardown, namespace first {1,0} dfs capped runs=300000 elapsed=44m34s rate=112.2/s position=0.3108 est=9.654e+05
 === NAME  TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     size_test.go:132: size: two releasers {1,0} dfs runs=230000 elapsed=43m25s rate=88.3/s position=3.344e-05 est=6.879e+09
 === NAME  TestModelStatelessSize/acquire_against_release,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
@@ -1533,11 +1533,11 @@
     --- PASS: TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0} (2327.17s)
     --- PASS: TestModelStatelessSize/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0} (2352.33s)
     --- PASS: TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0} (2389.35s)
-    --- PASS: TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0} (2397.46s)
+    --- PASS: TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0} (2397.46s)
     --- PASS: TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0} (2518.78s)
     --- PASS: TestModelStatelessSize/deletions_around_the_grace,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0} (2596.58s)
     --- PASS: TestModelStatelessSize/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0} (2729.56s)
-    --- PASS: TestModelStatelessSize/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0} (2782.31s)
+    --- PASS: TestModelStatelessSize/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0} (2782.31s)
     --- PASS: TestModelStatelessSize/two_releasers,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0} (3300.14s)
     --- PASS: TestModelStatelessSize/two_releasers,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0} (3454.31s)
     --- PASS: TestModelStatelessSize/away_and_back,_small,_with_a_relist,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0} (3590.23s)

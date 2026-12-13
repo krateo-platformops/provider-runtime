@@ -935,12 +935,12 @@ func report(t *testing.T, name string, res apimodel.Result) {
 	}
 }
 
-// The krateo-057 teardown (§1, §14): the Secret is deleted first, then the
+// The production cluster's teardown (§1, §14): the Secret is deleted first, then the
 // holders, in a namespace being deleted, with the release loop running.
 // Every holder must finish its deletion with the Secret readable.
 func TestModelTeardown(t *testing.T) {
 	for name, order := range map[string][]string{
-		"krateo-057: namespace, Secret, holder":           {"ns", "secret", "holder"},
+		"namespace first: namespace, Secret, holder":      {"ns", "secret", "holder"},
 		"interleaving B: Secret, namespace, holder":       {"secret", "ns", "holder"},
 		"interleaving A: Secret, holder (namespace live)": {"secret", "holder"},
 	} {

@@ -12,10 +12,10 @@ m2:
 m3: 
 m4: 
 total 584
-drwxr-xr-x 2 diegobraga diegobraga   4096 Nov 12 08:00 .
-drwxr-xr-x 3 diegobraga diegobraga   4096 Nov 12 08:00 ..
--rw-r--r-- 1 diegobraga diegobraga 112481 Nov 12 08:00 differential-1.log
--rw-r--r-- 1 diegobraga diegobraga 110662 Nov 12 08:00 differential-2.log
--rw-r--r-- 1 diegobraga diegobraga  93501 Nov 12 08:00 differential-3.log
--rw-r--r-- 1 diegobraga diegobraga 104532 Nov 12 08:00 differential-4.log
--rw-r--r-- 1 diegobraga diegobraga 159129 Nov 12 08:00 differential-baseline.log
+drwxr-xr-x 2 <user> <user>   4096 Nov 12 08:00 .
+drwxr-xr-x 3 <user> <user>   4096 Nov 12 08:00 ..
+-rw-r--r-- 1 <user> <user> 112481 Nov 12 08:00 differential-1.log
+-rw-r--r-- 1 <user> <user> 110662 Nov 12 08:00 differential-2.log
+-rw-r--r-- 1 <user> <user>  93501 Nov 12 08:00 differential-3.log
+-rw-r--r-- 1 <user> <user> 104532 Nov 12 08:00 differential-4.log
+-rw-r--r-- 1 <user> <user> 159129 Nov 12 08:00 differential-baseline.log

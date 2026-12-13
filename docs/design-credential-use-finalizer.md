@@ -46,7 +46,7 @@ v0.25.2, client-go v0.37.2 and apimachinery v0.37.2 (`AM/` is
 
 ## 1. The problem
 
-The deadlock was found on krateo-057 on 2026-11-08. The evidence is in
+The deadlock was found on the production cluster on 2026-11-08. The evidence is in
 `~/.krateo-baselines/rlgov-probe-evidence/`: `README.md`, `repo.json`,
 `namespace.json`, `git-provider-rlgov.log` and `git-provider-full-20m.log`.
 `events.json` is empty because the events had been swept.
@@ -2440,7 +2440,7 @@ else changed in between.
   named by the next. **Two writers under one manager name look like one**, as
   the two core-provider writers of a remote kind's hub copy may. `credentialuse_disown_restarts_total` counts every
   restart. **The remedy** is to find and stop the writer. For core-provider's CRDs:
-  79 composition CRDs on krateo-057 were watched for 560s with no
+  79 composition CRDs on the production cluster were watched for 560s with no
   resourceVersion change (measured, with a working control); managedFields'
   newest write was about 14 hours old; its apply path returns early when
   nothing changed (read); a version bump is several writes over minutes,
@@ -3658,7 +3658,7 @@ PerName, and a hold made before the rule has no line once something drops it.
 - **The recommended value is a dedicated namespace that no holder can be
   created in**, such as `krateo-credential-use` (the user's decision, on
   core-provider's blocker). The provider's management namespace doesn't
-  qualify. installer measured krateo-057: all 83 composition instances, of
+  qualify. installer measured the production cluster: all 83 composition instances, of
   67 kinds, are in `krateo-system`. That is structural: the Installer CR
   sets `spec.namespaces: {"krateo": "krateo-system"}`, and moving a
   composition means uninstalling and reinstalling it.
@@ -3775,7 +3775,7 @@ PerName, and a hold made before the rule has no line once something drops it.
      delete it. A deleted index is recreated and rebuilt (§10.6.6).
   3. **The writers are dynamic.** Composition controllers run as
      `system:serviceaccount:<management namespace>:<resource>-<version>`,
-     service accounts created at runtime (68 on krateo-057), so no static
+     service accounts created at runtime (68 on the production cluster), so no static
      username list can name them. The rule matches the group
      `system:serviceaccounts:<management namespace>`, which every service
      account in that namespace belongs to, ANDed with the `cu-index-` name
@@ -5637,7 +5637,7 @@ depend on `pkg/reconciler`, a manager runs the real reconciler for
 a test CRD (`Widget`). Its connecter implements `CredentialRefs` and reads
 the Secret in Connect, and its client records Delete calls. envtest has no
 namespace controller, so the test plays that controller, in the order seen
-on krateo-057:
+on the production cluster:
 
 1. Create a namespace, a Secret, and two Widgets naming it. Wait for
    Synced=True, the finalizer, epoch and label on the Secret, and the
@@ -6502,7 +6502,7 @@ equal schemas, or a webhook that round-trips every field, label and annotation
 **The index namespace** (CP2, core-provider's blocker). In PerName mode the
 index needs a namespace no holder can live in (§10.6.1). Compositions can be
 in any namespace, because each composition controller watches
-cluster-wide, and on krateo-057 they are all in `krateo-system`. So neither
+cluster-wide, and on the production cluster they are all in `krateo-system`. So neither
 the definition's namespace nor the management namespace qualifies. The
 index goes in installer's dedicated `krateo-credential-use` namespace
 instead:
@@ -6799,7 +6799,7 @@ were not retried.
 
 | Item | Resolved in |
 |---|---|
-| core-provider's BLOCKER: the index namespace. The user chose a dedicated namespace no holder can be created in (`krateo-credential-use`), as installer measured on krateo-057: 83 compositions of 67 kinds, all in `krateo-system`, structurally. installer ships it in its own release, with a new `.Values.namespaces` key and `helm.sh/resource-policy: keep`, before any index is written. Start fails clearly when it is absent. A ValidatingAdmissionPolicy allows only `cu-index-*` ConfigMaps from providers' service accounts (and their events). core-provider generates the configmap RBAC there. The start check stays, and never fires by construction. At most two writers per index | §10.6.1, §7.3, §13, §16.3 |
+| core-provider's BLOCKER: the index namespace. The user chose a dedicated namespace no holder can be created in (`krateo-credential-use`), as installer measured on the production cluster: 83 compositions of 67 kinds, all in `krateo-system`, structurally. installer ships it in its own release, with a new `.Values.namespaces` key and `helm.sh/resource-policy: keep`, before any index is written. Start fails clearly when it is absent. A ValidatingAdmissionPolicy allows only `cu-index-*` ConfigMaps from providers' service accounts (and their events). core-provider generates the configmap RBAC there. The start check stays, and never fires by construction. At most two writers per index | §10.6.1, §7.3, §13, §16.3 |
 | core-provider: the claim that compositions live in the definition's namespace removed; they can be anywhere, because each composition controller watches cluster-wide | §16.3 |
 | oasgen's correction: rest-dynamic-controller isn't a second known instance. Its Delete tolerates a failed Secret read (`restResources.go:1692`, in Delete at `:1574`), and is exposed only where a resolved value builds the delete request (`BuildCallConfig` returning nil). core-provider#402 stays the known second instance | §1, §16.2 |
 

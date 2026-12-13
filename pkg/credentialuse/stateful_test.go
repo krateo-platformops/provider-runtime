@@ -29,7 +29,7 @@ import (
 // smallScenarios are searched both ways: every Teardown order, and variants
 // of the other scenarios small enough for a stateless search to finish.
 var smallScenarios = map[string]func(w *world){
-	"teardown, krateo-057": func(w *world) {
+	"teardown, namespace first": func(w *world) {
 		seed(w.m, w.ns, w.p.Name, []string{"h1"}, true)
 		pa := newProcess("A", w.m, w.s.Now())
 		w.informer("informerA", &pa)

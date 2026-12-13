@@ -118,8 +118,8 @@ What is the same, from the records:
   paused (block2-power.txt).
 
 What differs, from the records:
-1. A different VM. The first block ran on node -7f331cb1-bw7p (boot cab95f05),
-   this one on -11ffa2b6-lmxm (boot 4264eb41), in a cluster created for it. The
+1. A different VM. The first block ran on node <gke-node-a> (boot cab95f05),
+   this one on <gke-node-b> (boot 4264eb41), in a cluster created for it. The
    CPU platform an e2 VM lands on isn't fixed and wasn't recorded for either.
    Nor were the containerd version (2.2.7 on this node, unrecorded on the old
    one) or what else the node ran.
