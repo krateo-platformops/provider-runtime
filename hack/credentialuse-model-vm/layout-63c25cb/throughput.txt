@@ -57,4 +57,4 @@ go: downloading github.com/go-openapi/swag/typeutils v0.27.1
 go: downloading github.com/go-openapi/swag/yamlutils v0.27.1
 go: downloading github.com/emicklei/go-restful/v3 v3.13.0
 go: downloading github.com/go-openapi/swag/pools v0.27.1
-/home/diegobraga/throughput.sh: line 53: off: unbound variable
+/home/<user>/throughput.sh: line 53: off: unbound variable
