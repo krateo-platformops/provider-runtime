@@ -1017,7 +1017,7 @@ func TestATrackAfterTheWriteLoopsStartRechecksOutsideTheCaches(t *testing.T) {
 // is deleted with its namespace. No informer delivers its deletion and no
 // holder names it: the namespace's deletion enqueues each tracker's batch
 // for it, which a live list fills, and the hold is released. Without that,
-// the Secret's finalizer keeps the namespace Terminating, the krateo-057
+// the Secret's finalizer keeps the namespace Terminating, the production cluster
 // wedge (the review of #114, defect 2).
 func TestAnUncachedNamespaceDeletionReleasesItsHolds(t *testing.T) {
 	r := newFakeRigWith(t, SharedOptions{Namespaces: []string{"in"}}, namespaceObject("in"), namespaceObject("out"))

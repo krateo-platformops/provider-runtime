@@ -829,7 +829,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   ERROR. The pass still returns no error and no requeue, as before.
 - **Why:** every normal deletion logged an ERROR. It carried no trace id
   (it comes before the reconcile span), inflated error counts and could trip
-  log-based alerts. Reported by acmp from alert-provider on krateo-057.
+  log-based alerts. Reported by acmp from alert-provider on the production cluster.
 - **Other Get failures** are still logged at ERROR and requeue.
 - `TestNotFoundIsNotAnError` pins it.
 
@@ -1007,7 +1007,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
 ## 2026-11-10 — v1.14.1: every reconcile is its own trace
 - **Design:** [design-tracing](./design-tracing.md) §13, D8, decided by the
-  user on 2026-11-10 after krateo-057's first day under v1.14.0.
+  user on 2026-11-10 after the production cluster's first day under v1.14.0.
 - **The behaviour change, with tracing on:**
   - Every `reconcile` root is a new trace. When the object carries a valid
     `krateo.io/traceparent`, the root has one link to it. In v1.14.0, a pass
@@ -1029,7 +1029,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 - **Why:** the composition-dynamic-controller stamps every object of a
   release on every apply. Under v1.14.0, every chart upgrade put up to 10
   minutes of every child's observe-only polls into the upgrade's trace: on
-  krateo-057, about 260 reconciles per upgrade, and the reconciles of 28 Alerts
+  the production cluster, about 260 reconciles per upgrade, and the reconciles of 28 Alerts
   in one composition's trace (at least 3,204 spans, about 13 times the
   volume). The tail sampler kept those traces whole. It wasn't a marker bug:
   28 of 28 markers were written, and the windows closed as designed.
@@ -1228,7 +1228,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 - **`pkg/scaletozero`**, for owners that run one controller Deployment per
   Kind or per version (core-provider, oasgen-provider). While the Kind has
   no instances the controller runs 0 replicas; when one appears it goes back
-  up. On krateo-057, 32 idle controllers used 236 MiB. Settled with both
+  up. On the production cluster, 32 idle controllers used 236 MiB. Settled with both
   owners in #39. Design: [design-scale-to-zero](./design-scale-to-zero.md).
 - New API: `scaletozero.Exists`, `Decide`, `Reconcile`, `Result`, `Reason`
   (`Active`, `IdleHoldDown`, `Idle`, `Unknown`).

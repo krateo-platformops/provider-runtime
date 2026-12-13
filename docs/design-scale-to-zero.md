@@ -22,7 +22,7 @@ Credential-use added two options, additively (§4.7).
 
 core-provider runs one controller Deployment per composition version, and
 oasgen-provider one per generated REST Kind. Each runs whether or not its
-Kind has any instances. On krateo-057, 32 controllers with no instances used
+Kind has any instances. On the production cluster, 32 controllers with no instances used
 236 MiB between them, for nothing.
 
 While a Kind has no instances, its controller should run 0 replicas, and go

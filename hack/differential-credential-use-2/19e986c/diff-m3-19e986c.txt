@@ -14,7 +14,7 @@ DISAGREE     a deletion pass may skip A2 (982.3 min)
   NONE teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
        stateless 1797053 schedules, 967 terminal, 0 violations; stateful 9544 runs, 16762 states, 967 terminal, 0 violations, 7894 audits, 0 divergences; reduced 5363 runs, 13316 states, 967 terminal, 0 violations, 3713 audits, 0 divergences
        capacity: 19 calls between jumps, 2 jumps, smallest tick 941ns
-  NONE teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+  NONE teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
        stateless 676185 schedules, 674 terminal, 0 violations; stateful 4465 runs, 7730 states, 674 terminal, 0 violations, 3494 audits, 0 divergences; reduced 2526 runs, 6050 states, 674 terminal, 0 violations, 1555 audits, 0 divergences
        capacity: 20 calls between jumps, 2 jumps, smallest tick 944ns
 

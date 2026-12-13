@@ -77,8 +77,8 @@ reach the same terminal abstract states, with 0 violations and 0 audit divergenc
 | teardown, interleaving A | {1,0} | 2 | 616,721 | 240 | 4,094 | 2,352 | 240 | agree |
 | teardown, interleaving B | {0,1} | 2 | 844,875 | 514 | 4,976 | 2,621 | 514 | agree |
 | teardown, interleaving B | {1,0} | 2 | 1,951,942 | 464 | 9,363 | 5,182 | 464 | agree |
-| teardown, krateo-057 | {0,1} | 2 | 764,469 | 419 | 4,194 | 2,255 | 419 | agree |
-| teardown, krateo-057 | {1,0} | 2 | 1,409,097 | 268 | 5,352 | 3,128 | 268 | agree |
+| teardown, namespace first | {0,1} | 2 | 764,469 | 419 | 4,194 | 2,255 | 419 | agree |
+| teardown, namespace first | {1,0} | 2 | 1,409,097 | 268 | 5,352 | 3,128 | 268 | agree |
 | recreate behind a cached UID, small | {1,0} | 1 | 143,570,718 | 17 | 5,408 | 2,299 | 17 | agree |
 | recreate behind a cached UID, small | {0,1} | 1 | 310,260,951 | 218 | 10,029 | 4,034 | 218 | agree |
 | acquire against release | {1,0} | 2 | 459,691,752 | 338 | 36,662 | 14,654 | 338 | agree |

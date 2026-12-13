@@ -118,7 +118,7 @@ func chainEstablished(t *testing.T, ns, target, want string, widgets ...string) 
 	})
 }
 
-// The krateo-057 teardown one level up (§9): the namespace controller
+// The production cluster's teardown one level up (§9): the namespace controller
 // deletes the Target first, then the Secret, then the Widgets. With the
 // tracker both are kept until the last Widget is gone, and every deletion
 // pass reads the Target and the Secret. Without it the Target goes first, and

@@ -39,7 +39,7 @@ from the suggested shape:
 - **The LabelScoped runtime is split from chains, consent and Disown** (PRs 3
   to 6). Each of those has its own review focus in §14.
 - **The wiring PR comes before PerName and PerNamePoll** (PR 7). git-provider
-  needs only LabelScoped, and the krateo-057 teardown envtest then runs
+  needs only LabelScoped, and the production cluster's teardown envtest then runs
   against the real reconciler as early as possible.
 - **`scaletozero` comes after the index** (PR 10), so that `WithHeld` and
   `WithHeldIndex` land in one PR.
@@ -356,7 +356,7 @@ unreleased and nothing imports it, so neither is visible to anyone.
 
 **Tests** (envtest with the driver, unless noted):
 
-- **the krateo-057 teardown** (§14's five steps), at the core level, with the
+- **the production cluster's teardown** (§14's five steps), at the core level, with the
   control (no tracker) wedging;
 - U5 and the grace: held for the grace, AlreadyExists on a recreate during
   it, released after it, the new UID acquired through the prober; a Secret
@@ -452,7 +452,7 @@ unreleased and nothing imports it, so neither is visible to anyone.
   drive every ordering of enqueue, `AddAfter` firing, pre-`Run` buffering,
   rescan, drain and stop that can be enumerated, on the injectable clock,
   plus the stress and drain tests under `-race`.
-- Tests: the krateo-057 teardown; U5 and the grace; the namespace deletion
+- Tests: the production cluster's teardown; U5 and the grace; the namespace deletion
   after the grace and the holder deletion between R2 and R3; a user past the
   grace and a changed ref; the prober; the rescan and buffered events; R3
   rejected; two `RefsFunc` versions with the churn measured; R0 with a
@@ -1260,7 +1260,7 @@ only PR 6. **Size:** about 1,300 lines of production code and 1,600 of tests.
   `predicates/namespace/matcher.go:105-112`), so without the scope the
   policy would deny every cluster-scoped CREATE and UPDATE in the cluster.
   The Namespace exclusion stays. The policy isn't deployed anywhere
-  (installer confirmed: not on krateo-057, nor in its charts, pins or CR),
+  (installer confirmed: not on the production cluster, nor in its charts, pins or CR),
   so this is a design fix only. A copy installer ships later must carry the
   scope. The envtest asserts that a CRD patch is allowed while the policy is
   in force.

@@ -19,10 +19,10 @@
 === PAUSE TestModelStatefulAgreesWithStateless/two_processes,_shrunk,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
 === RUN   TestModelStatefulAgreesWithStateless/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
 === PAUSE TestModelStatefulAgreesWithStateless/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-=== RUN   TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-=== PAUSE TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-=== RUN   TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
-=== PAUSE TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+=== RUN   TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+=== PAUSE TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+=== RUN   TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+=== PAUSE TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
 === RUN   TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
 === PAUSE TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
 === RUN   TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
@@ -44,15 +44,15 @@
 === NAME  TestModelStatefulAgreesWithStateless/teardown,_interleaving_A,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     stateful_test.go:264: stateless: 616721 schedules, 240 terminal states, 0 violations; stateful: 4094 runs, 6487 states, 3558 pruned, 240 terminal states, 0 violations, 3558 audits, 0 divergences; reduced: 2352 runs, 5092 states, 1816 pruned, 240 terminal states, 0 violations, 1816 audits, 0 divergences
     stateful_test.go:264: capacity used (§10.2): at most 15 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 942ns
-=== CONT  TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+=== CONT  TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
 === NAME  TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     stateful_test.go:264: stateless: 844875 schedules, 514 terminal states, 0 violations; stateful: 4976 runs, 8229 states, 3878 pruned, 514 terminal states, 0 violations, 3878 audits, 0 divergences; reduced: 2621 runs, 6145 states, 1523 pruned, 514 terminal states, 0 violations, 1523 audits, 0 divergences
     stateful_test.go:264: capacity used (§10.2): at most 20 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 943ns
 === CONT  TestModelStatefulAgreesWithStateless/recreate_behind_a_cached_UID,_small,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
-=== NAME  TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+=== NAME  TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
     stateful_test.go:264: stateless: 1409097 schedules, 268 terminal states, 0 violations; stateful: 5352 runs, 8359 states, 4529 pruned, 268 terminal states, 0 violations, 4529 audits, 0 divergences; reduced: 3128 runs, 6564 states, 2305 pruned, 268 terminal states, 0 violations, 2305 audits, 0 divergences
     stateful_test.go:264: capacity used (§10.2): at most 19 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 946ns
-=== CONT  TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+=== CONT  TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
     stateful_test.go:264: stateless: 764469 schedules, 419 terminal states, 0 violations; stateful: 4194 runs, 6717 states, 3301 pruned, 419 terminal states, 0 violations, 3301 audits, 0 divergences; reduced: 2255 runs, 5037 states, 1362 pruned, 419 terminal states, 0 violations, 1362 audits, 0 divergences
     stateful_test.go:264: capacity used (§10.2): at most 20 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 944ns
 === CONT  TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}

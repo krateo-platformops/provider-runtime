@@ -14,10 +14,10 @@ BASELINE  FAILED in 1012.1 min
   NONE teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
        stateless 1951942 schedules, 464 terminal, 0 violations; stateful 9363 runs, 16200 states, 464 terminal, 0 violations, 8064 audits, 0 divergences; reduced 5182 runs, 12754 states, 464 terminal, 0 violations, 3883 audits, 0 divergences
        capacity: 19 calls between jumps, 2 jumps, smallest tick 941ns
-  NONE teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
+  NONE teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0}
        stateless 764469 schedules, 419 terminal, 0 violations; stateful 4194 runs, 6717 states, 419 terminal, 0 violations, 3301 audits, 0 divergences; reduced 2255 runs, 5037 states, 419 terminal, 0 violations, 1362 audits, 0 divergences
        capacity: 20 calls between jumps, 2 jumps, smallest tick 944ns
-  NONE teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
+  NONE teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0}
        stateless 1409097 schedules, 268 terminal, 0 violations; stateful 5352 runs, 8359 states, 268 terminal, 0 violations, 4529 audits, 0 divergences; reduced 3128 runs, 6564 states, 268 terminal, 0 violations, 2305 audits, 0 divergences
        capacity: 19 calls between jumps, 2 jumps, smallest tick 946ns
 BASELINE FAILED: the run is invalid

@@ -205,7 +205,7 @@ func TestD8SecondActIsNotParented(t *testing.T) {
 
 // D8 test 4: observe-only passes inside the window aren't parented: none of
 // them, nor any of their children, joins the upstream trace. This is the
-// krateo-057 failure D8 fixes: objects stamped by their creating composition,
+// The production-cluster failure D8 fixes: objects stamped by their creating composition,
 // and re-stamped on every release apply, joined its trace for ten minutes of
 // polls after each stamp.
 func TestD8ObserveOnlyPassesInTheWindowStayOut(t *testing.T) {
@@ -350,7 +350,7 @@ func TestD8AnalyzingToOpenRemediationJoins(t *testing.T) {
 	}
 }
 
-// D8 test 9, regression coverage for the krateo-057 report (which was not a
+// D8 test 9, regression coverage for the production-cluster report (which was not a
 // marker bug: 28/28 markers were written). The marker reaches the API server on
 // the real path: envtest's kube-apiserver, a client that reads through an
 // informer cache as a manager's does, and the reconciler's default finalizer

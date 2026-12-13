@@ -1,11 +1,11 @@
 === RUN   TestModelTeardown
-=== RUN   TestModelTeardown/krateo-057:_namespace,_Secret,_holder
-=== PAUSE TestModelTeardown/krateo-057:_namespace,_Secret,_holder
+=== RUN   TestModelTeardown/namespace_first:_namespace,_Secret,_holder
+=== PAUSE TestModelTeardown/namespace_first:_namespace,_Secret,_holder
 === RUN   TestModelTeardown/interleaving_B:_Secret,_namespace,_holder
 === PAUSE TestModelTeardown/interleaving_B:_Secret,_namespace,_holder
 === RUN   TestModelTeardown/interleaving_A:_Secret,_holder_(namespace_live)
 === PAUSE TestModelTeardown/interleaving_A:_Secret,_holder_(namespace_live)
-=== CONT  TestModelTeardown/krateo-057:_namespace,_Secret,_holder
+=== CONT  TestModelTeardown/namespace_first:_namespace,_Secret,_holder
 === CONT  TestModelTeardown/interleaving_A:_Secret,_holder_(namespace_live)
 === CONT  TestModelTeardown/interleaving_B:_Secret,_namespace,_holder
 === NAME  TestModelTeardown/interleaving_A:_Secret,_holder_(namespace_live)
@@ -14,12 +14,12 @@
     model_test.go:941: interleaving A: Secret, holder (namespace live), 1 fault: 2255 schedules, finished=true
     model_test.go:941: interleaving A: Secret, holder (namespace live), 1 fault: capacity used (§10.2): at most 19 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 947ns
     model_test.go:941: interleaving A: Secret, holder (namespace live), 1 fault: 2.812s; 546 schedules released, 0 released over a live user (U5), 0 reached L6, 0 reached H1's state, 1923 had a deleting holder read what it held
-=== NAME  TestModelTeardown/krateo-057:_namespace,_Secret,_holder
-    model_test.go:941: krateo-057: namespace, Secret, holder, 1 fault: merge audit: every 100 prunes from offset 33 (seed 1794986299853636608): 14 audits, 0 divergences
-    model_test.go:941: krateo-057: namespace, Secret, holder, 1 fault: stateful: 5037 distinct states, 2255 runs, 1362 pruned; the counts below are distinct states
-    model_test.go:941: krateo-057: namespace, Secret, holder, 1 fault: 2255 schedules, finished=true
-    model_test.go:941: krateo-057: namespace, Secret, holder, 1 fault: capacity used (§10.2): at most 20 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 947ns
-    model_test.go:941: krateo-057: namespace, Secret, holder, 1 fault: 2.895s; 546 schedules released, 0 released over a live user (U5), 0 reached L6, 0 reached H1's state, 1923 had a deleting holder read what it held
+=== NAME  TestModelTeardown/namespace_first:_namespace,_Secret,_holder
+    model_test.go:941: namespace first: namespace, Secret, holder, 1 fault: merge audit: every 100 prunes from offset 33 (seed 1794986299853636608): 14 audits, 0 divergences
+    model_test.go:941: namespace first: namespace, Secret, holder, 1 fault: stateful: 5037 distinct states, 2255 runs, 1362 pruned; the counts below are distinct states
+    model_test.go:941: namespace first: namespace, Secret, holder, 1 fault: 2255 schedules, finished=true
+    model_test.go:941: namespace first: namespace, Secret, holder, 1 fault: capacity used (§10.2): at most 20 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 947ns
+    model_test.go:941: namespace first: namespace, Secret, holder, 1 fault: 2.895s; 546 schedules released, 0 released over a live user (U5), 0 reached L6, 0 reached H1's state, 1923 had a deleting holder read what it held
 === NAME  TestModelTeardown/interleaving_B:_Secret,_namespace,_holder
     model_test.go:941: interleaving B: Secret, namespace, holder, 1 fault: merge audit: every 100 prunes from offset 33 (seed 1794986299853636608): 15 audits, 0 divergences
     model_test.go:941: interleaving B: Secret, namespace, holder, 1 fault: stateful: 6145 distinct states, 2621 runs, 1523 pruned; the counts below are distinct states
@@ -36,16 +36,16 @@
     model_test.go:941: interleaving A: Secret, holder (namespace live), random: 2 preemptions, 1 fault: 400 schedules, finished=true
     model_test.go:941: interleaving A: Secret, holder (namespace live), random: 2 preemptions, 1 fault: capacity used (§10.2): at most 11 calls between jumps (K = 512), 3 jumps chosen or forced, smallest tick 949ns
     model_test.go:941: interleaving A: Secret, holder (namespace live), random: 2 preemptions, 1 fault: 352ms; 37 schedules released, 1 released over a live user (U5), 0 reached L6, 0 reached H1's state, 23 had a deleting holder read what it held
-=== NAME  TestModelTeardown/krateo-057:_namespace,_Secret,_holder
-    model_test.go:941: krateo-057: namespace, Secret, holder, 1 preemption: merge audit: every 100 prunes from offset 33 (seed 1794986299853636608): 23 audits, 0 divergences
-    model_test.go:941: krateo-057: namespace, Secret, holder, 1 preemption: stateful: 6564 distinct states, 3128 runs, 2305 pruned; the counts below are distinct states
-    model_test.go:941: krateo-057: namespace, Secret, holder, 1 preemption: 3128 schedules, finished=true
-    model_test.go:941: krateo-057: namespace, Secret, holder, 1 preemption: capacity used (§10.2): at most 19 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 948ns
-    model_test.go:941: krateo-057: namespace, Secret, holder, 1 preemption: 4.193s; 192 schedules released, 0 released over a live user (U5), 0 reached L6, 0 reached H1's state, 1515 had a deleting holder read what it held
-    model_test.go:941: krateo-057: namespace, Secret, holder, random: 2 preemptions, 1 fault: seed 1794986299853636608 (CREDENTIALUSE_MODEL_SEED=1794986299853636608 replays it)
-    model_test.go:941: krateo-057: namespace, Secret, holder, random: 2 preemptions, 1 fault: 400 schedules, finished=true
-    model_test.go:941: krateo-057: namespace, Secret, holder, random: 2 preemptions, 1 fault: capacity used (§10.2): at most 17 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 948ns
-    model_test.go:941: krateo-057: namespace, Secret, holder, random: 2 preemptions, 1 fault: 330ms; 22 schedules released, 0 released over a live user (U5), 0 reached L6, 0 reached H1's state, 25 had a deleting holder read what it held
+=== NAME  TestModelTeardown/namespace_first:_namespace,_Secret,_holder
+    model_test.go:941: namespace first: namespace, Secret, holder, 1 preemption: merge audit: every 100 prunes from offset 33 (seed 1794986299853636608): 23 audits, 0 divergences
+    model_test.go:941: namespace first: namespace, Secret, holder, 1 preemption: stateful: 6564 distinct states, 3128 runs, 2305 pruned; the counts below are distinct states
+    model_test.go:941: namespace first: namespace, Secret, holder, 1 preemption: 3128 schedules, finished=true
+    model_test.go:941: namespace first: namespace, Secret, holder, 1 preemption: capacity used (§10.2): at most 19 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 948ns
+    model_test.go:941: namespace first: namespace, Secret, holder, 1 preemption: 4.193s; 192 schedules released, 0 released over a live user (U5), 0 reached L6, 0 reached H1's state, 1515 had a deleting holder read what it held
+    model_test.go:941: namespace first: namespace, Secret, holder, random: 2 preemptions, 1 fault: seed 1794986299853636608 (CREDENTIALUSE_MODEL_SEED=1794986299853636608 replays it)
+    model_test.go:941: namespace first: namespace, Secret, holder, random: 2 preemptions, 1 fault: 400 schedules, finished=true
+    model_test.go:941: namespace first: namespace, Secret, holder, random: 2 preemptions, 1 fault: capacity used (§10.2): at most 17 calls between jumps (K = 512), 2 jumps chosen or forced, smallest tick 948ns
+    model_test.go:941: namespace first: namespace, Secret, holder, random: 2 preemptions, 1 fault: 330ms; 22 schedules released, 0 released over a live user (U5), 0 reached L6, 0 reached H1's state, 25 had a deleting holder read what it held
 === NAME  TestModelTeardown/interleaving_B:_Secret,_namespace,_holder
     model_test.go:941: interleaving B: Secret, namespace, holder, 1 preemption: merge audit: every 100 prunes from offset 33 (seed 1794986299853636608): 39 audits, 0 divergences
     model_test.go:941: interleaving B: Secret, namespace, holder, 1 preemption: stateful: 12754 distinct states, 5182 runs, 3883 pruned; the counts below are distinct states
@@ -58,7 +58,7 @@
     model_test.go:941: interleaving B: Secret, namespace, holder, random: 2 preemptions, 1 fault: 354ms; 38 schedules released, 2 released over a live user (U5), 0 reached L6, 0 reached H1's state, 26 had a deleting holder read what it held
 --- PASS: TestModelTeardown (0.00s)
     --- PASS: TestModelTeardown/interleaving_A:_Secret,_holder_(namespace_live) (6.03s)
-    --- PASS: TestModelTeardown/krateo-057:_namespace,_Secret,_holder (7.42s)
+    --- PASS: TestModelTeardown/namespace_first:_namespace,_Secret,_holder (7.42s)
     --- PASS: TestModelTeardown/interleaving_B:_Secret,_namespace,_holder (10.30s)
 === RUN   TestModelAcquireAgainstRelease
 === PAUSE TestModelAcquireAgainstRelease
@@ -168,10 +168,10 @@
 === PAUSE TestModelStatefulAgreesWithStateless/two_processes,_shrunk,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === RUN   TestModelStatefulAgreesWithStateless/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === PAUSE TestModelStatefulAgreesWithStateless/two_processes,_shrunk,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
-=== RUN   TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
-=== PAUSE TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
-=== RUN   TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
-=== PAUSE TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+=== RUN   TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+=== PAUSE TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+=== RUN   TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+=== PAUSE TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === RUN   TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === PAUSE TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:0_Faults:1_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 === RUN   TestModelStatefulAgreesWithStateless/teardown,_interleaving_B,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}

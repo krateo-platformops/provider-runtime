@@ -16,9 +16,9 @@ the same violations (none), and no harness failure (TestModelParallelStatelessIs
 |---|---|---|---|---|
 | interleaving A {1,0} | 616,721 | 240 | 1h08m | 28m |
 | interleaving A {0,1} | 693,798 | 419 | 1h10m | 30m |
-| krateo-057 {0,1} | 764,469 | 419 | 1h13m | 34m |
+| namespace first {0,1} | 764,469 | 419 | 1h13m | 34m |
 | interleaving B {0,1} | 844,875 | 514 | 1h16m | 37m |
-| krateo-057 {1,0} | 1,409,097 | 268 | 1h35m | 58m |
+| namespace first {1,0} | 1,409,097 | 268 | 1h35m | 58m |
 | interleaving B {1,0} | 1,951,942 | 464 | 1h46m | 1h08m |
 
 Usage (calls between jumps, jumps, smallest tick) is equal too: the test fails otherwise.

@@ -1,4 +1,4 @@
-# TestModelStatefulAgreesWithStateless/teardown,_krateo-057,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
+# TestModelStatefulAgreesWithStateless/teardown,_namespace_first,_{Preemptions:1_Faults:0_Jumps:2_MaxRuns:0_Deadline:0001-01-01_00:00:00_+0000_UTC}
 # stateless: 1409097 schedules, 268 terminal states, 0 violations
 01363e2da40f397cff94ec7d19cab0c911b070c91f859c1387adc0aef515ffe9
 032a56ec22bad32ffc9e6ba5b27fdd7c46aba98319d7a5355df2f7eb5d7eeed3

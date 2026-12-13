@@ -151,6 +151,6 @@ STAT t=19 cpu_ms/s=22 obs/s=1 burn_cpu_ms/call=na burn_wall_ms/call=na inflight=
 # term 4 OOMKilled 137 2026-11-08T12:49:57Z
 # term 4 OOMKilled 137 2026-11-08T12:51:09Z
 # events:
-Pulling     1     Pulling image "us-central1-docker.pkg.dev/integration-test-431120/rlgov-measure/measure:ctrl3"
+Pulling     1     Pulling image "us-central1-docker.pkg.dev/<gcp-project>/rlgov-measure/measure:ctrl3"
 BackOff     8     Back-off restarting failed container measure in pod measure-5fd9954c68-9lfwn_b2-ramp-ctrl-1(1ba8b09d-77d0-4ef3-93cf-ed42833a919a)
 Unhealthy   1     Liveness probe failed: Get "http://10.56.0.13:8081/healthz": dial tcp 10.56.0.13:8081: connect: connection refused
