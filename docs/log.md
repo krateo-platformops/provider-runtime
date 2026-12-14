@@ -12,6 +12,21 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-13 — docs: internal names replaced with neutral labels (no release)
+- **Internal infrastructure names are gone from the tree.** The repo is public,
+  and it is a rule (decided 2026-12-13) that public repos carry no internal
+  cluster names. The production cluster's name, two GCP project IDs, the node
+  names of disposable GKE measurement clusters and the local account name in
+  recorded paths are replaced in `docs/`, test comments and names, and the
+  recorded results under `hack/`. [`hack/REDACTIONS.md`](../hack/REDACTIONS.md)
+  lists the placeholders. Provenance stays: who found what, when, and every
+  measurement are unchanged (#195).
+- **One test case is renamed:** the credential-use model's teardown case is now
+  `teardown, namespace first`, and its golden file `statekeys.golden` was
+  regenerated. Only the case key changed; every hash is identical.
+- **It changes no library API or behaviour.** Earlier module versions and the
+  git history keep the old text.
+
 ## 2026-12-07 — test: envtest reaper, no orphaned kube-apiserver or etcd (no release)
 - **A killed or timed-out `go test` run of an envtest package now leaves no
   kube-apiserver or etcd behind.** Every envtest site (`cutest`, which serves
