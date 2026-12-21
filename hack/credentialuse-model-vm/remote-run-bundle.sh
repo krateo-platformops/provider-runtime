@@ -8,7 +8,10 @@
 # ~/out/<name>.time and a header in ~/out/<name>.header. A run starts only if
 # the one before it exited 0 (stopAfterFail=1), so that a failed first run
 # is reported, not followed. However it ends, the script writes ~/out/DONE
-# with the exit status, packs ~/out into ~/out.tar.gz, and powers the VM off.
+# with the exit status, packs ~/out into ~/out.tar.gz, and then writes ~/DONE
+# with the same exit line. The machine stays up: ~/DONE means the run has
+# finished, and the caller copies ~/out.tar.gz and then deletes the machine. A
+# stale ~/DONE or ~/out.tar.gz from an earlier run is removed at the start.
 #
 # <go sha256> is that of the go1.26.10 tarball for the VM's architecture
 # (linux-amd64 on x86_64, linux-arm64 on aarch64), chosen from `uname -m` on
@@ -17,15 +20,23 @@
 # Usage: remote-run-bundle.sh <go sha256> <bundle> <commit> \
 #          -- <name> <timeout> <-run pattern> [VAR=value ...] [-- <name> ...]
 set -uo pipefail
+# A reused machine must not report an earlier run's result: drop its marker and
+# archive before anything that can fail, the argument handling included.
+rm -f "$HOME/DONE" "$HOME/out.tar.gz" "$HOME/out.tar.gz.tmp" "$HOME/DONE.tmp"
 want=$1 bundle=$2 commit=$3; shift 3
 mkdir -p "$HOME/out"
 finish() {
   rc=$?
   echo "exit $rc at $(date -u '+%Y-%m-%d %H:%M:%S UTC')" > "$HOME/out/DONE"
   uptime >> "$HOME/out/DONE"
-  tar -C "$HOME" -czf "$HOME/out.tar.gz" out
+  # Completion is safe to poll: the archive is in place, whole, before ~/DONE
+  # exists. Both are written under a temporary name and renamed.
+  tar -C "$HOME" -czf "$HOME/out.tar.gz.tmp" out
+  mv "$HOME/out.tar.gz.tmp" "$HOME/out.tar.gz"
   sync
-  sudo poweroff
+  head -1 "$HOME/out/DONE" > "$HOME/DONE.tmp"
+  mv "$HOME/DONE.tmp" "$HOME/DONE"
+  sync
 }
 trap finish EXIT
 set -e

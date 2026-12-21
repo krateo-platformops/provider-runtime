@@ -6,9 +6,10 @@
 # to ~/out/<name>.log with /usr/bin/time -v in ~/out/<name>.time.
 #
 # However it ends, it writes ~/out/DONE (with the exit status), packs ~/out
-# into ~/out.tar.gz on the boot disk, and powers the VM off, so an idle VM
-# stops billing for compute at once. The outputs are copied back from the
-# disk, and the VM is then deleted.
+# into ~/out.tar.gz, and then writes ~/DONE with the same exit line. The
+# machine stays up: ~/DONE means the run has finished, and the caller copies
+# ~/out.tar.gz and then deletes the machine. A stale ~/DONE or ~/out.tar.gz
+# from an earlier run is removed at the start.
 #
 # <go sha256> is that of the go1.26.10 tarball for the VM's architecture
 # (linux-amd64 on x86_64, linux-arm64 on aarch64), chosen from `uname -m` on
@@ -17,15 +18,23 @@
 # Usage: remote-run.sh <go sha256> <src.tar> <name> <timeout> <-run pattern> [VAR=value ...]
 # e.g.   remote-run.sh ccfe7ae8...c5 src-487543c.tar size 180m '^TestModelStatelessSize$' CREDENTIALUSE_MODEL_SIZE=1
 set -uo pipefail
+# A reused machine must not report an earlier run's result: drop its marker and
+# archive before anything that can fail, the argument handling included.
+rm -f "$HOME/DONE" "$HOME/out.tar.gz" "$HOME/out.tar.gz.tmp" "$HOME/DONE.tmp"
 want=$1 tarf=$2 name=$3 timeout=$4 pattern=$5; shift 5
 mkdir -p "$HOME/out"
 finish() {
   rc=$?
   echo "exit $rc at $(date -u '+%Y-%m-%d %H:%M:%S UTC')" > "$HOME/out/DONE"
   uptime >> "$HOME/out/DONE"
-  tar -C "$HOME" -czf "$HOME/out.tar.gz" out
+  # Completion is safe to poll: the archive is in place, whole, before ~/DONE
+  # exists. Both are written under a temporary name and renamed.
+  tar -C "$HOME" -czf "$HOME/out.tar.gz.tmp" out
+  mv "$HOME/out.tar.gz.tmp" "$HOME/out.tar.gz"
   sync
-  sudo poweroff
+  head -1 "$HOME/out/DONE" > "$HOME/DONE.tmp"
+  mv "$HOME/DONE.tmp" "$HOME/DONE"
+  sync
 }
 trap finish EXIT
 set -e

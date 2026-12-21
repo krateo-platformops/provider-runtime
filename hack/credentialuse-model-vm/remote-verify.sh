@@ -8,9 +8,11 @@
 # Outputs, in ~/out: ci.log and ci.time (/usr/bin/time -v), revert.txt and
 # revert.time, a header with the machine and the times. However it ends, the
 # script writes ~/out/DONE with the exit status, packs ~/out into
-# ~/out.tar.gz, waits GRACE seconds (180 by default) for the copy-back, and
-# powers the VM off. REVERT_ONLY passes through to the revert script; SKIP_CI=1
-# skips the suite.
+# ~/out.tar.gz, and then writes ~/DONE with the same exit line. The machine
+# stays up: ~/DONE means the run has finished, and the caller copies
+# ~/out.tar.gz and then deletes the machine. A stale ~/DONE or ~/out.tar.gz
+# from an earlier run is removed at the start. REVERT_ONLY passes through to
+# the revert script; SKIP_CI=1 skips the suite.
 #
 # <go sha256> is that of the go1.26.10 tarball for the VM's architecture
 # (linux-amd64 on x86_64, linux-arm64 on aarch64), chosen from `uname -m` on
@@ -19,16 +21,23 @@
 # Usage: remote-verify.sh <go sha256> <bundle> <commit> <revert script> [envtest version]
 # e.g.   remote-verify.sh ccfe7ae8...c5 cred-6.bundle 04e5760 hack/revert-check-credential-use-6.py 1.37.0
 set -uo pipefail
+# A reused machine must not report an earlier run's result: drop its marker and
+# archive before anything that can fail, the argument handling included.
+rm -f "$HOME/DONE" "$HOME/out.tar.gz" "$HOME/out.tar.gz.tmp" "$HOME/DONE.tmp"
 want=$1 bundle=$2 commit=$3 revert=$4 k8s=${5:-1.37.0}
 mkdir -p "$HOME/out"
 finish() {
   rc=$?
   echo "exit $rc at $(date -u '+%Y-%m-%d %H:%M:%S UTC')" > "$HOME/out/DONE"
   uptime >> "$HOME/out/DONE"
-  tar -C "$HOME" -czf "$HOME/out.tar.gz" out
+  # Completion is safe to poll: the archive is in place, whole, before ~/DONE
+  # exists. Both are written under a temporary name and renamed.
+  tar -C "$HOME" -czf "$HOME/out.tar.gz.tmp" out
+  mv "$HOME/out.tar.gz.tmp" "$HOME/out.tar.gz"
   sync
-  sleep "${GRACE:-180}"
-  sudo poweroff
+  head -1 "$HOME/out/DONE" > "$HOME/DONE.tmp"
+  mv "$HOME/DONE.tmp" "$HOME/DONE"
+  sync
 }
 trap finish EXIT
 set -e

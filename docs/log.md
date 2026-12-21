@@ -12,6 +12,22 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-21 — hack: VM test scripts leave the machine up and mark completion (no release)
+- **The five scripts in `hack/credentialuse-model-vm/` no longer power the VM
+  off.** A stopped VM can still be billed or may not be restartable by the tool
+  that created it, which could strand `~/out.tar.gz`. The machine now stays up;
+  whoever created it deletes it after copying the results.
+- **Completion is safe to poll.** The `EXIT` trap writes `~/out/DONE` (in the
+  archive, so results stay self-describing), packs `~/out.tar.gz` under a
+  temporary name and renames it into place, and only then writes `~/DONE` with
+  the same exit line. A caller that sees `~/DONE` never copies a half-written
+  archive. Each run starts by removing a stale `~/DONE` and `~/out.tar.gz`, so a
+  reused machine cannot report an earlier run's result. The script's exit status
+  is unchanged. `remote-verify.sh` no longer waits `GRACE` seconds, and
+  `knuth-seeds.sh` and `throughput.sh` end their background processes in the
+  trap, which the power-off used to do.
+- **It changes no library API or behaviour** (#203).
+
 ## 2026-12-21 — hack: measurement and VM tooling follows the target architecture (no release)
 - **The measurement harness builds for the architecture it runs on.**
   `hack/rlgov-measure/build.sh` no longer hard-codes `linux/amd64`. The optional
