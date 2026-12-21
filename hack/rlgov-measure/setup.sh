@@ -10,7 +10,6 @@
 cd "$(dirname "$0")" || exit 1
 # shellcheck disable=SC1091
 . ./env.local
-export USE_GKE_GCLOUD_AUTH_PLUGIN=True
 k() { kubectl --kubeconfig "$PWD/kubeconfig" --context "$RLGOV_CONTEXT" "$@"; }
 root=$(git rev-parse --show-toplevel)
 k apply -f "$root/examples/greeting-controller/crd.yaml" >/dev/null || { echo "SETUP-FAILED: apply the Greeting CRD"; exit 2; }

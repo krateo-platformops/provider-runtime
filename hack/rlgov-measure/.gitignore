@@ -12,7 +12,8 @@ env.local
 /ctrl.tar
 /.gobin/
 
-# The GKE auth plugin caches an access token next to the kubeconfig.
+# Kubeconfig exec plugins may cache an access token next to the kubeconfig.
+*_auth_plugin_cache
 gke_gcloud_auth_plugin_cache
 
 # A run in progress; prun.sh removes these when it finishes.

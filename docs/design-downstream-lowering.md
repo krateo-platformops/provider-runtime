@@ -382,7 +382,7 @@ unchanged. `Snapshot` gains a per-key `DownstreamLimit` and the two latencies;
 CPU for 7.1: well under 10 CPU-minutes on a quiet host, so it can run locally,
 under the load gate, one package at a time.
 
-### 7.2 Measurement (a disposable GCE VM or GKE cluster, never this Mac)
+### 7.2 Measurement (a disposable VM or cluster, never the developer machine)
 
 Extend `hack/rlgov-measure`'s harness (20ms CPU and a 400ms wait per `Observe`,
 32 workers; `design-capacity-model.md` §10) with a downstream that has a
@@ -405,8 +405,8 @@ Bars, to be written down before the first run, and to be set by the maintainer:
 Estimate: 3 arms × 3 runs × 25 minutes is 225 minutes of wall time. At a 1 CPU
 limit the controller can use at most 225 CPU-minutes over the whole set (about
 3.75 CPU-hours), plus the fake downstream, which is small. That is far past the
-10 CPU-minute line, so it runs on a disposable GCE VM or a GKE cluster, never
-this Mac, and the VM is deleted in the turn that copies the results back. The
+10 CPU-minute line, so it runs on a disposable VM or cluster, never
+the developer machine, and the VM is deleted in the turn that copies the results back. The
 estimate is a ceiling from the CPU limit, not a measurement: the CPU figure is
 to be reported as measured. The plan for the harness change (the fake
 downstream) is for the implementation PR, if there is one.

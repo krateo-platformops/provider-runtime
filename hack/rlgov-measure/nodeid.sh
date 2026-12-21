@@ -5,7 +5,6 @@
 cd "$(dirname "$0")" || exit 1
 # shellcheck disable=SC1091
 . ./env.local
-export USE_GKE_GCLOUD_AUTH_PLUGIN=True
 mkdir -p results
 line=$(kubectl --kubeconfig "$PWD/kubeconfig" --context "$RLGOV_CONTEXT" get nodes -o jsonpath='{range .items[*]}{.metadata.name} {.status.nodeInfo.bootID} {.status.nodeInfo.kubeletVersion} {.status.nodeInfo.kernelVersion}{"\n"}{end}')
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) ${1:-check} $line" | tee -a results/node-identity.txt
