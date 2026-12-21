@@ -29,7 +29,6 @@ cd "$(dirname "$0")" || exit 1
 # shellcheck disable=SC1091
 . ./env.local
 KC="$PWD/kubeconfig"
-export USE_GKE_GCLOUD_AUTH_PLUGIN=True
 k() { kubectl --kubeconfig "$KC" --context "$RLGOV_CONTEXT" "$@"; }
 R=results
 mkdir -p "$R"

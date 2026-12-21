@@ -6,9 +6,9 @@
 # alpine:3.20, is pulled for linux/amd64.
 #
 # By default it pushes the image. The registry path comes from env.local.
-# crane authenticates through gcloud's credential helper, set in a gitignored
-# .docker here, so no token passes through this script and ~/.docker is not
-# touched.
+# crane authenticates with the caller's Docker config, or the directory in
+# RLGOV_DOCKER_CONFIG, or a credential helper named in RLGOV_CRED_HELPER (for
+# example "ecr-login"; no default). No token passes through this script.
 #
 # With --local it pushes nothing and needs no env.local or credentials: the
 # image is written to images/measure-<tag>.tar (gitignored), and its record in
@@ -51,10 +51,19 @@ if [ "$local" = --local ]; then
   rm -f "layer-$kind.tar"
   echo "$tag $commit $(.gobin/crane digest --tarball "$out") local tarball $out, not pushed" > "results/image-$tag.txt"
 else
-  export DOCKER_CONFIG="$PWD/.docker"
-  mkdir -p "$DOCKER_CONFIG"
-  command -v docker-credential-gcloud >/dev/null || { echo "docker-credential-gcloud is not on PATH" >&2; exit 1; }
-  printf '{"credHelpers": {"%s": "gcloud"}}\n' "${RLGOV_IMAGE_REPO%%/*}" > "$DOCKER_CONFIG/config.json"
+  # Registry auth. RLGOV_CRED_HELPER, when set, names a Docker credential helper
+  # (docker-credential-<name>) used for the registry host in a temporary config.
+  # Otherwise RLGOV_DOCKER_CONFIG (a directory holding config.json), else the
+  # caller's own DOCKER_CONFIG, else ~/.docker.
+  if [ -n "${RLGOV_CRED_HELPER:-}" ]; then
+    command -v "docker-credential-$RLGOV_CRED_HELPER" >/dev/null || { echo "docker-credential-$RLGOV_CRED_HELPER is not on PATH" >&2; exit 1; }
+    DOCKER_CONFIG=$(mktemp -d)
+    trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+    printf '{"credHelpers": {"%s": "%s"}}\n' "${RLGOV_IMAGE_REPO%%/*}" "$RLGOV_CRED_HELPER" > "$DOCKER_CONFIG/config.json"
+  else
+    DOCKER_CONFIG=${RLGOV_DOCKER_CONFIG:-${DOCKER_CONFIG:-$HOME/.docker}}
+  fi
+  export DOCKER_CONFIG
   base=$(.gobin/crane append --platform linux/amd64 -b alpine:3.20 -f "layer-$kind.tar" -t "$RLGOV_IMAGE_REPO/measure:$tag-base")
   .gobin/crane mutate "$base" --entrypoint /measure --user 65532:65532 -t "$RLGOV_IMAGE_REPO/measure:$tag"
   rm -f "layer-$kind.tar"

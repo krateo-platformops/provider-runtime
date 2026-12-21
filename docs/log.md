@@ -12,6 +12,22 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-21 — hack: cloud-neutral registry and cluster auth in the measurement harness (no release)
+- **The measurement harness works with any registry and any cluster.**
+  `hack/rlgov-measure/build.sh` and `push.sh` no longer require
+  `docker-credential-gcloud`. They use the caller's own Docker config, or the
+  directory in the optional `RLGOV_DOCKER_CONFIG`, or, when the optional
+  `RLGOV_CRED_HELPER` (no default) names a credential helper, a temporary config
+  that maps the registry host to it (a clear error if the helper is not on
+  `PATH`). The four scripts that exported `USE_GKE_GCLOUD_AUTH_PLUGIN` no longer
+  do; cluster auth comes from the supplied kubeconfig and the exec plugin it
+  names. The `.gitignore` rule for a token cache next to the kubeconfig is
+  generic and still matches the old GKE file name.
+- **One design note is reworded.** `design-downstream-lowering.md` §7.2 says a
+  disposable VM or cluster, never the developer machine. Recorded measurements
+  ("on GKE") and `hack/rlgov-measure/results/` are history and are unchanged.
+- **It changes no library API or behaviour** (#197).
+
 ## 2026-12-13 — docs: internal names replaced with neutral labels (no release)
 - **Internal infrastructure names are gone from the tree.** The repo is public,
   and it is a rule (decided 2026-12-13) that public repos carry no internal
