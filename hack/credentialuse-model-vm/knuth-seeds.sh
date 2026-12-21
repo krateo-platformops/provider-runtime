@@ -19,6 +19,9 @@
 # unknown) and the vCPUs; the optional MACHINE env var is a free-form label for
 # the caller's own name of the machine size, recorded when set.
 #
+# An interrupted run (a dropped connection, a signal) may leave its test
+# process running: after "; interrupted" in ~/DONE, use a new machine.
+#
 # <go sha256> is that of the go1.26.10 tarball for the VM's architecture
 # (linux-amd64 on x86_64, linux-arm64 on aarch64), chosen from `uname -m` on
 # the VM; any other machine exits 1. The check is unchanged.
@@ -30,15 +33,33 @@ set -uo pipefail
 # this one's archive: drop the marker, archive and ~/out before anything that
 # can fail, the argument handling included.
 rm -rf "${HOME:?}/out" "$HOME/DONE" "$HOME/out.tar.gz" "$HOME/out.tar.gz.tmp" "$HOME/DONE.tmp"
-want=$1 tarf=$2 reps=$3 probes=$4 first=$5 only=$6 jumps=${7:-2}
 mkdir -p "$HOME/out"
+finished=
 finish() {
   rc=$?
+  trap '' HUP INT TERM
   set +e
-  # Background work started by this script does not outlive it.
-  pkill -P $$ 2>/dev/null
-  wait 2>/dev/null
-  line="exit $rc at $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+  # Background work started by this script does not outlive it: ask each job
+  # to end, give them about 5 seconds, then kill what is left. The shell's own
+  # job list is used, and every wait is bounded.
+  jl=$(jobs -p)
+  if [ -n "$jl" ]; then
+    mapfile -t jp <<< "$jl"
+    kill "${jp[@]}" 2>/dev/null
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      left=0
+      for p in "${jp[@]}"; do kill -0 "$p" 2>/dev/null && left=1; done
+      [ "$left" -eq 0 ] && break
+      sleep 0.5
+    done
+    for p in "${jp[@]}"; do kill -9 "$p" 2>/dev/null; done
+    wait 2>/dev/null
+  fi
+  # A run ended by a signal leaves $? at 0: without a normal end it is not a
+  # success.
+  interrupted=
+  if [ "$rc" -eq 0 ] && [ -z "$finished" ]; then rc=1; interrupted="; interrupted"; fi
+  line="exit $rc at $(date -u '+%Y-%m-%d %H:%M:%S UTC')$interrupted"
   echo "$line" > "$HOME/out/DONE"
   uptime >> "$HOME/out/DONE"
   # Completion is safe to poll: the archive is in place, whole, before ~/DONE
@@ -60,6 +81,7 @@ finish() {
   exit "$rc"
 }
 trap finish EXIT
+want=$1 tarf=$2 reps=$3 probes=$4 first=$5 only=$6 jumps=${7:-2}
 set -e
 cd "$HOME"
 # The Go tarball matches the VM's architecture: x86_64 is amd64, aarch64 or
@@ -77,6 +99,7 @@ if [ ! -x /usr/local/go/bin/go ]; then
 fi
 export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local
 dir="$HOME/src-${tarf%.tar}"
+rm -rf "${dir:?}"
 mkdir -p "$dir" && tar -C "$dir" -xf "$HOME/$tarf"
 cd "$dir"
 cpu=$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | sed 1q) || true
@@ -105,4 +128,5 @@ done
 # CPU seconds of every replicate, from this shell's children.
 t=$(times | tail -1)
 echo "end $(date -u '+%Y-%m-%d %H:%M:%S UTC'); wall $(( $(date +%s) - start ))s; children user/sys $t; worst exit $rc; $(uptime)" >> "$HOME/out/knuth.header"
+finished=1
 exit $rc

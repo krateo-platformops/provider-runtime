@@ -20,6 +20,9 @@
 # unknown) and the vCPUs; the optional MACHINE env var is a free-form label for
 # the caller's own name of the machine size, recorded when set.
 #
+# An interrupted run (a dropped connection, a signal) may leave its test
+# process running: after "; interrupted" in ~/DONE, use a new machine.
+#
 # <go sha256> is that of the go1.26.10 tarball for the VM's architecture
 # (linux-amd64 on x86_64, linux-arm64 on aarch64), chosen from `uname -m` on
 # the VM; any other machine exits 1. The check is unchanged.
@@ -31,12 +34,17 @@ set -uo pipefail
 # this one's archive: drop the marker, archive and ~/out before anything that
 # can fail, the argument handling included.
 rm -rf "${HOME:?}/out" "$HOME/DONE" "$HOME/out.tar.gz" "$HOME/out.tar.gz.tmp" "$HOME/DONE.tmp"
-want=$1 bundle=$2 commit=$3 revert=$4 k8s=${5:-1.37.0}
 mkdir -p "$HOME/out"
+finished=
 finish() {
   rc=$?
+  trap '' HUP INT TERM
   set +e
-  line="exit $rc at $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+  # A run ended by a signal leaves $? at 0: without a normal end it is not a
+  # success.
+  interrupted=
+  if [ "$rc" -eq 0 ] && [ -z "$finished" ]; then rc=1; interrupted="; interrupted"; fi
+  line="exit $rc at $(date -u '+%Y-%m-%d %H:%M:%S UTC')$interrupted"
   echo "$line" > "$HOME/out/DONE"
   uptime >> "$HOME/out/DONE"
   # Completion is safe to poll: the archive is in place, whole, before ~/DONE
@@ -58,6 +66,7 @@ finish() {
   exit "$rc"
 }
 trap finish EXIT
+want=$1 bundle=$2 commit=$3 revert=$4 k8s=${5:-1.37.0}
 set -e
 cd "$HOME"
 # The Go tarball matches the VM's architecture: x86_64 is amd64, aarch64 or
@@ -113,4 +122,5 @@ echo "revert start $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> "$HOME/out/header"
 rc=$?
 echo "revert end $(date -u '+%Y-%m-%d %H:%M:%S UTC'); exit $rc; $(uptime)" >> "$HOME/out/header"
 git status --short > "$HOME/out/tree-after"
+finished=1
 exit $rc

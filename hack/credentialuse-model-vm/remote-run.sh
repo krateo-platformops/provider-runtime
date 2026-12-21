@@ -17,6 +17,9 @@
 # unknown) and the vCPUs; the optional MACHINE env var is a free-form label for
 # the caller's own name of the machine size, recorded when set.
 #
+# An interrupted run (a dropped connection, a signal) may leave its test
+# process running: after "; interrupted" in ~/DONE, use a new machine.
+#
 # <go sha256> is that of the go1.26.10 tarball for the VM's architecture
 # (linux-amd64 on x86_64, linux-arm64 on aarch64), chosen from `uname -m` on
 # the VM; any other machine exits 1. The check is unchanged.
@@ -28,12 +31,17 @@ set -uo pipefail
 # this one's archive: drop the marker, archive and ~/out before anything that
 # can fail, the argument handling included.
 rm -rf "${HOME:?}/out" "$HOME/DONE" "$HOME/out.tar.gz" "$HOME/out.tar.gz.tmp" "$HOME/DONE.tmp"
-want=$1 tarf=$2 name=$3 timeout=$4 pattern=$5; shift 5
 mkdir -p "$HOME/out"
+finished=
 finish() {
   rc=$?
+  trap '' HUP INT TERM
   set +e
-  line="exit $rc at $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+  # A run ended by a signal leaves $? at 0: without a normal end it is not a
+  # success.
+  interrupted=
+  if [ "$rc" -eq 0 ] && [ -z "$finished" ]; then rc=1; interrupted="; interrupted"; fi
+  line="exit $rc at $(date -u '+%Y-%m-%d %H:%M:%S UTC')$interrupted"
   echo "$line" > "$HOME/out/DONE"
   uptime >> "$HOME/out/DONE"
   # Completion is safe to poll: the archive is in place, whole, before ~/DONE
@@ -55,6 +63,7 @@ finish() {
   exit "$rc"
 }
 trap finish EXIT
+want=$1 tarf=$2 name=$3 timeout=$4 pattern=$5; shift 5
 set -e
 cd "$HOME"
 # The Go tarball matches the VM's architecture: x86_64 is amd64, aarch64 or
@@ -76,6 +85,7 @@ if [ ! -x /usr/bin/time ]; then
 fi
 export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local
 dir="$HOME/src-${tarf%.tar}"
+rm -rf "${dir:?}"
 mkdir -p "$dir" && tar -C "$dir" -xf "$HOME/$tarf"
 cd "$dir"
 cpu=$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | sed 1q) || true
@@ -90,4 +100,5 @@ env "$@" /usr/bin/time -v go test -count=1 -v -timeout "$timeout" -run "$pattern
   > "$HOME/out/$name.log" 2> "$HOME/out/$name.time"
 rc=$?
 echo "end $(date -u '+%Y-%m-%d %H:%M:%S UTC'); $(uptime); go test exit $rc" >> "$HOME/out/$name.header"
+finished=1
 exit $rc
