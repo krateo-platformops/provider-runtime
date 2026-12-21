@@ -13,6 +13,10 @@
 # checked against the sha256 given, and however it ends writes ~/out/DONE,
 # packs ~/out into ~/out.tar.gz and powers the VM off.
 #
+# <go sha256> is that of the go1.26.10 tarball for the VM's architecture
+# (linux-amd64 on x86_64, linux-arm64 on aarch64), chosen from `uname -m` on
+# the VM; any other machine exits 1. The check is unchanged.
+#
 # Usage: throughput.sh <go sha256> <src.tar> [duration, default 5m]
 set -uo pipefail
 want=$1 tarf=$2 DUR=${3:-10m}
@@ -27,10 +31,18 @@ finish() {
 trap finish EXIT
 set -e
 cd "$HOME"
+# The Go tarball matches the VM's architecture: x86_64 is amd64, aarch64 or
+# arm64 is arm64, anything else is an error. $want is its sha256.
+case $(uname -m) in
+x86_64) goarch=amd64 ;;
+aarch64 | arm64) goarch=arm64 ;;
+*) echo "unsupported machine $(uname -m): need x86_64, aarch64 or arm64" >&2; exit 1 ;;
+esac
+gotar=go1.26.10.linux-$goarch.tar.gz
 if [ ! -x /usr/local/go/bin/go ]; then
-  curl -fsSLO https://go.dev/dl/go1.26.10.linux-amd64.tar.gz
-  echo "$want  go1.26.10.linux-amd64.tar.gz" | sha256sum -c -
-  sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.26.10.linux-amd64.tar.gz
+  curl -fsSLO "https://go.dev/dl/$gotar"
+  echo "$want  $gotar" | sha256sum -c -
+  sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf "$gotar"
 fi
 export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local
 dir="$HOME/src-${tarf%.tar}"; mkdir -p "$dir" && tar -C "$dir" -xf "$HOME/$tarf"; cd "$dir"

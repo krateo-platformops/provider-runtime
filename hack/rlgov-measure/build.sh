@@ -1,9 +1,16 @@
 #!/bin/bash
 # Usage: build.sh new|ctrl [tag] [--local]
 #
-# Builds the harness for linux/amd64 against this worktree (new) or v1.10.0,
-# d0632f1 (ctrl), and makes an image with crane: no Docker daemon. The base,
-# alpine:3.20, is pulled for linux/amd64.
+# Builds the harness for one linux architecture against this worktree (new) or
+# v1.10.0, d0632f1 (ctrl), and makes an image with crane: no Docker daemon. The
+# base, alpine:3.20, is pulled for the same architecture. The architecture is
+# the optional RLGOV_ARCH (a GOARCH value, e.g. amd64 or arm64). When it is
+# unset: a pushing build reads the kubernetes.io/arch label of the nodes of
+# RLGOV_CONTEXT (through ./kubeconfig) and uses it if they all agree, and
+# otherwise exits 1 asking for RLGOV_ARCH; --local uses the host's
+# `go env GOHOSTARCH`. crane itself (.gobin/crane) is the host's binary and is
+# not affected. The architecture is recorded as arch=<arch> at the end of
+# results/image-<tag>.txt.
 #
 # By default it pushes the image. The registry path comes from env.local.
 # crane authenticates with the caller's Docker config, or the directory in
@@ -25,7 +32,26 @@ if [ "$local" != --local ]; then
 fi
 root=$(git rev-parse --show-toplevel)
 gofmt -l . | grep -v ctrl-src && exit 1
-export CGO_ENABLED=0 GOOS=linux GOARCH=amd64
+# Target architecture. Resolved before GOARCH is exported below, so that
+# `go env GOHOSTARCH` and kubectl see the host's environment.
+arch=${RLGOV_ARCH:-}
+if [ -z "$arch" ]; then
+  if [ "$local" = --local ]; then
+    arch=$(go env GOHOSTARCH)
+  else
+    nodearch=$(kubectl --kubeconfig "$PWD/kubeconfig" --context "$RLGOV_CONTEXT" get nodes \
+      -o jsonpath='{range .items[*]}{.metadata.labels.kubernetes\.io/arch}{"\n"}{end}') || {
+      echo "cannot read the nodes of $RLGOV_CONTEXT to find their architecture: set RLGOV_ARCH" >&2; exit 1; }
+    nodearch=$(printf '%s\n' "$nodearch" | awk 'NF' | sort -u)
+    case $(printf '%s' "$nodearch" | awk 'NF' | wc -l | tr -d ' ') in
+    1) arch=$nodearch ;;
+    0) echo "no kubernetes.io/arch label on any node of $RLGOV_CONTEXT: set RLGOV_ARCH" >&2; exit 1 ;;
+    *) echo "the nodes of $RLGOV_CONTEXT differ in architecture ($(printf '%s' "$nodearch" | tr '\n' ' ')): set RLGOV_ARCH" >&2; exit 1 ;;
+    esac
+  fi
+fi
+[ -n "$arch" ] || { echo "cannot determine the target architecture: set RLGOV_ARCH" >&2; exit 1; }
+export CGO_ENABLED=0 GOOS=linux GOARCH=$arch
 if [ "$kind" = ctrl ]; then
   # ctrl/go.mod and ctrl/go.sum are committed and pin v1.10.0's own
   # dependencies (controller-runtime v0.23.3, apimachinery v0.35.3). They are
@@ -47,10 +73,10 @@ mkdir -p results
 if [ "$local" = --local ]; then
   mkdir -p images
   out="images/measure-$tag.tar"
-  .gobin/crane mutate --platform linux/amd64 alpine:3.20 --append "layer-$kind.tar" \
+  .gobin/crane mutate --platform "linux/$arch" alpine:3.20 --append "layer-$kind.tar" \
     --entrypoint /measure --user 65532:65532 -t "measure:$tag" -o "$out" >/dev/null
   rm -f "layer-$kind.tar"
-  echo "$tag $commit $(.gobin/crane digest --tarball "$out") local tarball $out, not pushed" > "results/image-$tag.txt"
+  echo "$tag $commit $(.gobin/crane digest --tarball "$out") local tarball $out, not pushed arch=$arch" > "results/image-$tag.txt"
 else
   # Registry auth, one source at a time. RLGOV_CRED_HELPER names a Docker credential
   # helper (docker-credential-<name>) used for the registry host in a temporary
@@ -68,9 +94,9 @@ else
     DOCKER_CONFIG=${RLGOV_DOCKER_CONFIG:-${DOCKER_CONFIG:-$HOME/.docker}}
   fi
   export DOCKER_CONFIG
-  base=$(.gobin/crane append --platform linux/amd64 -b alpine:3.20 -f "layer-$kind.tar" -t "$RLGOV_IMAGE_REPO/measure:$tag-base")
+  base=$(.gobin/crane append --platform "linux/$arch" -b alpine:3.20 -f "layer-$kind.tar" -t "$RLGOV_IMAGE_REPO/measure:$tag-base")
   .gobin/crane mutate "$base" --entrypoint /measure --user 65532:65532 -t "$RLGOV_IMAGE_REPO/measure:$tag"
   rm -f "layer-$kind.tar"
-  echo "$tag $commit $(.gobin/crane digest "$RLGOV_IMAGE_REPO/measure:$tag")" > "results/image-$tag.txt"
+  echo "$tag $commit $(.gobin/crane digest "$RLGOV_IMAGE_REPO/measure:$tag") arch=$arch" > "results/image-$tag.txt"
 fi
 echo "built $tag from $(git -C "$root" rev-parse --short HEAD) $(git -C "$root" status --short pkg | wc -l | tr -d ' ') dirty"
