@@ -12,6 +12,16 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-21 — hack: the measurement harness builds again, and CI checks it (no release)
+- **`hack/rlgov-measure` stopped building when the root moved to
+  plumbing v1.134.0.** It is a nested module that uses this one through a
+  `replace`, and its `go.mod` still named v1.102.0 (#115, 2026-11-21), so
+  `go build` stopped with "updates to go.mod needed". The nested `go.mod` and
+  `go.sum` are tidied. No library change. `ctrl/` keeps its own pins.
+- **A `hack-module` CI job on pull requests** runs `go mod tidy -diff`,
+  `go build` and `go vet` in the nested module, and `make check-hack` runs the
+  same locally, so a root dependency bump can't break it silently again (#201).
+
 ## 2026-12-21 — hack: cloud-neutral registry and cluster auth in the measurement harness (no release)
 - **The measurement harness works with any registry and any cluster.**
   `hack/rlgov-measure/build.sh` and `push.sh` no longer require

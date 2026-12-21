@@ -36,6 +36,12 @@ tidy: ## go mod tidy
 test: ## go test
 	go test -v ./...
 
+# The same checks as the hack-module CI job: hack/rlgov-measure is a nested
+# module that uses this one through a replace.
+.PHONY: check-hack
+check-hack: ## tidy, build and vet hack/rlgov-measure
+	cd hack/rlgov-measure && go mod tidy -diff && go build -o /dev/null ./... && go vet ./...
+
 .PHONY: lint
 lint: ## go lint
 	$(LINT) run
