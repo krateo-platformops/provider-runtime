@@ -12,6 +12,36 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-21 — hack: VM test scripts leave the machine up and mark completion (no release)
+- **The five scripts in `hack/credentialuse-model-vm/` no longer power the VM
+  off.** A stopped VM can still be billed or may not be restartable by the tool
+  that created it, which could strand `~/out.tar.gz`. The machine now stays up;
+  whoever created it deletes it after copying the results.
+- **Completion is safe to poll and always arrives.** The `EXIT` trap writes
+  `~/out/DONE` (in the archive), packs `~/out.tar.gz` under a temporary name,
+  renames it into place, and only then writes `~/DONE` with the same exit line.
+  If the archive cannot be made, `~/DONE` still comes, with `; archive failed`,
+  and there is no `~/out.tar.gz`. A run ended by a signal or an early shell
+  exit is reported as `exit 1 ...; interrupted`, not as success; the trap
+  ignores further signals, and ends background test processes itself (TERM,
+  about 5 s, then KILL) in `knuth-seeds.sh` and `throughput.sh`. The script
+  exits with its own status, or 1 if that was 0 and the run did not finish
+  or the archive failed. Missing arguments now also produce `~/DONE`. After
+  "; interrupted", use a new machine: a test process may still be running.
+- **A run discards the previous run's results.** It starts by removing `~/DONE`,
+  `~/out.tar.gz`, `~/out` and the source directory, so a reused machine can't
+  report an earlier run's result or mix its files into the archive. The headers say to copy results
+  first.
+- **No cloud metadata call.** The scripts no longer ask a provider's metadata
+  server for the machine type. The header records what any Linux machine can
+  report: `uname -m`, the CPU model from `lscpu` (`unknown` when unavailable)
+  and the vCPUs. An optional `MACHINE` env var is a free-form label for the
+  caller's own name of the machine size, recorded when set. Two comments that
+  named a provider's image now say a minimal Debian or Ubuntu image.
+- **Housekeeping.** `remote-verify.sh` no longer waits `GRACE` seconds;
+  `throughput.sh`'s usage text now says the default duration is 10m, as coded.
+- **It changes no library API or behaviour** (#203).
+
 ## 2026-12-21 — hack: measurement and VM tooling follows the target architecture (no release)
 - **The measurement harness builds for the architecture it runs on.**
   `hack/rlgov-measure/build.sh` no longer hard-codes `linux/amd64`. The optional
