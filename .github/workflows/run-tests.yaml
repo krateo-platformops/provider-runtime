@@ -114,6 +114,29 @@ jobs:
         with:
           version: v2.15.0
 
+  # hack/rlgov-measure is a nested module that uses this one through a replace,
+  # so the root's `go test ./...` never builds it and a root dependency bump
+  # can leave its go.mod stale (#201). This fails when it isn't tidy, doesn't
+  # build, or doesn't vet. The build output goes to /dev/null: nothing is kept.
+  hack-module:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: hack/rlgov-measure
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 'stable'
+      - name: Check go.mod and go.sum are tidy
+        run: go mod tidy -diff
+      - name: Build
+        run: go build -o /dev/null ./...
+      - name: Vet
+        run: go vet ./...
+
   lint-docs:
     uses: krateo-platformops/.github/.github/workflows/lint-docs.yaml@main # floating: 2026-11-30 same org owns the reusable; pinning buys no review gate this org does not already have and costs a PR in every consumer per shared CI fix
 
