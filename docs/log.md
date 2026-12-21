@@ -17,13 +17,25 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   off.** A stopped VM can still be billed or may not be restartable by the tool
   that created it, which could strand `~/out.tar.gz`. The machine now stays up;
   whoever created it deletes it after copying the results.
-- **Completion is safe to poll.** The `EXIT` trap writes `~/out/DONE` (in the
-  archive, so results stay self-describing), packs `~/out.tar.gz` under a
-  temporary name and renames it into place, and only then writes `~/DONE` with
-  the same exit line. A caller that sees `~/DONE` never copies a half-written
-  archive. Each run starts by removing a stale `~/DONE` and `~/out.tar.gz`, so a
-  reused machine cannot report an earlier run's result. The script's exit status
-  is unchanged. `remote-verify.sh` no longer waits `GRACE` seconds, and
+- **Completion is safe to poll and always arrives.** The `EXIT` trap writes
+  `~/out/DONE` (in the archive, so results stay self-describing), packs
+  `~/out.tar.gz` under a temporary name and renames it into place, and only then
+  writes `~/DONE` with the same exit line. A caller that sees `~/DONE` never
+  copies a half-written archive. If the archive cannot be made, `~/DONE` is
+  still written last, with `; archive failed` after the exit line, and there is
+  no `~/out.tar.gz`; the script then exits with its own status, or 1 if that was
+  0. Otherwise the script's exit status is unchanged.
+- **A run discards the previous run's results.** It starts by removing `~/DONE`,
+  `~/out.tar.gz` and `~/out`, so a reused machine can't report an earlier run's
+  result or mix its files into the archive. The headers say to copy results
+  first.
+- **No cloud metadata call.** The scripts no longer ask a provider's metadata
+  server for the machine type. The header records what any Linux machine can
+  report: `uname -m`, the CPU model from `lscpu` (`unknown` when unavailable)
+  and the vCPUs. An optional `MACHINE` env var is a free-form label for the
+  caller's own name of the machine size, recorded when set. Two comments that
+  named a provider's image now say a minimal Debian or Ubuntu image.
+- **Housekeeping.** `remote-verify.sh` no longer waits `GRACE` seconds, and
   `knuth-seeds.sh` and `throughput.sh` end their background processes in the
   trap, which the power-off used to do.
 - **It changes no library API or behaviour** (#203).

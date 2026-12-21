@@ -8,8 +8,14 @@
 # However it ends, it writes ~/out/DONE (with the exit status), packs ~/out
 # into ~/out.tar.gz, and then writes ~/DONE with the same exit line. The
 # machine stays up: ~/DONE means the run has finished, and the caller copies
-# ~/out.tar.gz and then deletes the machine. A stale ~/DONE or ~/out.tar.gz
-# from an earlier run is removed at the start.
+# ~/out.tar.gz and then deletes the machine.
+#
+# Starting a run discards the previous run's results (~/DONE, ~/out.tar.gz and
+# ~/out), so copy them first. If the archive cannot be made, ~/DONE says
+# "; archive failed" after the exit line and there is no ~/out.tar.gz. The
+# header records the architecture (uname -m), the CPU model (lscpu, or
+# unknown) and the vCPUs; the optional MACHINE env var is a free-form label for
+# the caller's own name of the machine size, recorded when set.
 #
 # <go sha256> is that of the go1.26.10 tarball for the VM's architecture
 # (linux-amd64 on x86_64, linux-arm64 on aarch64), chosen from `uname -m` on
@@ -18,23 +24,35 @@
 # Usage: remote-run.sh <go sha256> <src.tar> <name> <timeout> <-run pattern> [VAR=value ...]
 # e.g.   remote-run.sh ccfe7ae8...c5 src-487543c.tar size 180m '^TestModelStatelessSize$' CREDENTIALUSE_MODEL_SIZE=1
 set -uo pipefail
-# A reused machine must not report an earlier run's result: drop its marker and
-# archive before anything that can fail, the argument handling included.
-rm -f "$HOME/DONE" "$HOME/out.tar.gz" "$HOME/out.tar.gz.tmp" "$HOME/DONE.tmp"
+# A reused machine must not report an earlier run's result or mix its files into
+# this one's archive: drop the marker, archive and ~/out before anything that
+# can fail, the argument handling included.
+rm -rf "${HOME:?}/out" "$HOME/DONE" "$HOME/out.tar.gz" "$HOME/out.tar.gz.tmp" "$HOME/DONE.tmp"
 want=$1 tarf=$2 name=$3 timeout=$4 pattern=$5; shift 5
 mkdir -p "$HOME/out"
 finish() {
   rc=$?
-  echo "exit $rc at $(date -u '+%Y-%m-%d %H:%M:%S UTC')" > "$HOME/out/DONE"
+  set +e
+  line="exit $rc at $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+  echo "$line" > "$HOME/out/DONE"
   uptime >> "$HOME/out/DONE"
   # Completion is safe to poll: the archive is in place, whole, before ~/DONE
-  # exists. Both are written under a temporary name and renamed.
-  tar -C "$HOME" -czf "$HOME/out.tar.gz.tmp" out
-  mv "$HOME/out.tar.gz.tmp" "$HOME/out.tar.gz"
+  # exists. Both are written under a temporary name and renamed. If the archive
+  # cannot be made, ~/DONE still comes, saying so, and there is no archive.
+  archived=1
+  if tar -C "$HOME" -czf "$HOME/out.tar.gz.tmp" out && mv "$HOME/out.tar.gz.tmp" "$HOME/out.tar.gz"; then
+    archived=0
+  else
+    rm -f "$HOME/out.tar.gz.tmp" "$HOME/out.tar.gz"
+    line="$line; archive failed"
+  fi
   sync
-  head -1 "$HOME/out/DONE" > "$HOME/DONE.tmp"
+  echo "$line" > "$HOME/DONE.tmp"
   mv "$HOME/DONE.tmp" "$HOME/DONE"
   sync
+  # The script's own status, or 1 if it was 0 but the archive failed.
+  if [ "$rc" -eq 0 ] && [ "$archived" -ne 0 ]; then exit 1; fi
+  exit "$rc"
 }
 trap finish EXIT
 set -e
@@ -52,7 +70,7 @@ if [ ! -x /usr/local/go/bin/go ]; then
   echo "$want  $gotar" | sha256sum -c -
   sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf "$gotar"
 fi
-# GCE's Debian 12 image has no /usr/bin/time: the first run exited 127.
+# A minimal Debian or Ubuntu image has no /usr/bin/time: the first run exited 127.
 if [ ! -x /usr/bin/time ]; then
   sudo apt-get update -qq && sudo apt-get install -y -qq time > /dev/null
 fi
@@ -60,8 +78,9 @@ export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local
 dir="$HOME/src-${tarf%.tar}"
 mkdir -p "$dir" && tar -C "$dir" -xf "$HOME/$tarf"
 cd "$dir"
+cpu=$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | sed 1q) || true
 {
-  echo "source $tarf, machine $(curl -fsS -H Metadata-Flavor:Google http://metadata.google.internal/computeMetadata/v1/instance/machine-type | sed 's|.*/||'), $(nproc) vCPU"
+  echo "source $tarf, arch $(uname -m), cpu ${cpu:-unknown}${MACHINE:+, machine $MACHINE}, $(nproc) vCPU"
   echo "start $(date -u '+%Y-%m-%d %H:%M:%S UTC'); $(uptime)"
   echo "env: $*"
 } > "$HOME/out/$name.header"
