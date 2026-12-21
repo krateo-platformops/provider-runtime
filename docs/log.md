@@ -12,6 +12,24 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-21 — hack: measurement and VM tooling follows the target architecture (no release)
+- **The measurement harness builds for the architecture it runs on.**
+  `hack/rlgov-measure/build.sh` no longer hard-codes `linux/amd64`. The optional
+  `RLGOV_ARCH` (a GOARCH value) wins; unset, a pushing build reads the distinct
+  `kubernetes.io/arch` labels of the nodes of `RLGOV_CONTEXT` and uses the one
+  value, and exits 1 asking for `RLGOV_ARCH` when the nodes mix architectures,
+  have none, or cannot be read. `--local` uses the host's `go env GOHOSTARCH`.
+  The architecture drives `GOARCH` and every `--platform`, and is recorded as a
+  trailing `arch=<arch>` in `results/image-<tag>.txt`; no reader of that file
+  is affected (`push.sh` finds the digest by its `sha256:` field, the block
+  scripts read field 2 or print the line).
+- **The VM scripts in `hack/credentialuse-model-vm/` choose the Go tarball from
+  `uname -m`** on the VM (`x86_64` is amd64, `aarch64` or `arm64` is arm64,
+  anything else exits 1). The caller passes the sha256 of the tarball for that
+  architecture; the check is as strict as before, and the poweroff trap still
+  runs on a failure.
+- **It changes no library API or behaviour** (#199).
+
 ## 2026-12-21 — hack: the measurement harness builds again, and CI checks it (no release)
 - **`hack/rlgov-measure` stopped building when the root moved to
   plumbing v1.134.0.** It is a nested module that uses this one through a
