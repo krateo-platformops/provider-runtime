@@ -6,8 +6,9 @@
 # the one results/image-<tag>.txt recorded at build time. Rebuilding instead
 # would embed the current commit in the binary and give another digest.
 # crane authenticates with the caller's Docker config, or the directory in
-# RLGOV_DOCKER_CONFIG, or a credential helper named in RLGOV_CRED_HELPER (for
-# example "ecr-login"; no default). No token passes through this script.
+# RLGOV_DOCKER_CONFIG, or a credential helper named in RLGOV_CRED_HELPER
+# (a docker-credential-<name> helper; no default). Setting both is an error.
+# No token passes through this script.
 set -euo pipefail
 cd "$(dirname "$0")"
 # shellcheck disable=SC1091
@@ -19,10 +20,13 @@ record="results/image-$tag.txt"
 want=$(awk '{for (i = 1; i <= NF; i++) if ($i ~ /^sha256:/) {print $i; exit}}' "$record")
 [ -n "$want" ] || { echo "no digest in $record" >&2; exit 1; }
 [ "$(.gobin/crane digest --tarball "$tarball")" = "$want" ] || { echo "$tarball is not the image $record recorded" >&2; exit 1; }
-# Registry auth. RLGOV_CRED_HELPER, when set, names a Docker credential helper
-# (docker-credential-<name>) used for the registry host in a temporary config.
-# Otherwise RLGOV_DOCKER_CONFIG (a directory holding config.json), else the
-# caller's own DOCKER_CONFIG, else ~/.docker.
+# Registry auth, one source at a time. RLGOV_CRED_HELPER names a Docker credential
+# helper (docker-credential-<name>) used for the registry host in a temporary
+# config. RLGOV_DOCKER_CONFIG is a directory holding config.json. With neither,
+# the caller's own DOCKER_CONFIG, else ~/.docker.
+if [ -n "${RLGOV_CRED_HELPER:-}" ] && [ -n "${RLGOV_DOCKER_CONFIG:-}" ]; then
+  echo "set RLGOV_CRED_HELPER or RLGOV_DOCKER_CONFIG, not both" >&2; exit 1
+fi
 if [ -n "${RLGOV_CRED_HELPER:-}" ]; then
   command -v "docker-credential-$RLGOV_CRED_HELPER" >/dev/null || { echo "docker-credential-$RLGOV_CRED_HELPER is not on PATH" >&2; exit 1; }
   DOCKER_CONFIG=$(mktemp -d)

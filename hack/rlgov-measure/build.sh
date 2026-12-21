@@ -7,8 +7,9 @@
 #
 # By default it pushes the image. The registry path comes from env.local.
 # crane authenticates with the caller's Docker config, or the directory in
-# RLGOV_DOCKER_CONFIG, or a credential helper named in RLGOV_CRED_HELPER (for
-# example "ecr-login"; no default). No token passes through this script.
+# RLGOV_DOCKER_CONFIG, or a credential helper named in RLGOV_CRED_HELPER
+# (a docker-credential-<name> helper; no default). Setting both is an error.
+# No token passes through this script.
 #
 # With --local it pushes nothing and needs no env.local or credentials: the
 # image is written to images/measure-<tag>.tar (gitignored), and its record in
@@ -51,10 +52,13 @@ if [ "$local" = --local ]; then
   rm -f "layer-$kind.tar"
   echo "$tag $commit $(.gobin/crane digest --tarball "$out") local tarball $out, not pushed" > "results/image-$tag.txt"
 else
-  # Registry auth. RLGOV_CRED_HELPER, when set, names a Docker credential helper
-  # (docker-credential-<name>) used for the registry host in a temporary config.
-  # Otherwise RLGOV_DOCKER_CONFIG (a directory holding config.json), else the
-  # caller's own DOCKER_CONFIG, else ~/.docker.
+  # Registry auth, one source at a time. RLGOV_CRED_HELPER names a Docker credential
+  # helper (docker-credential-<name>) used for the registry host in a temporary
+  # config. RLGOV_DOCKER_CONFIG is a directory holding config.json. With neither,
+  # the caller's own DOCKER_CONFIG, else ~/.docker.
+  if [ -n "${RLGOV_CRED_HELPER:-}" ] && [ -n "${RLGOV_DOCKER_CONFIG:-}" ]; then
+    echo "set RLGOV_CRED_HELPER or RLGOV_DOCKER_CONFIG, not both" >&2; exit 1
+  fi
   if [ -n "${RLGOV_CRED_HELPER:-}" ]; then
     command -v "docker-credential-$RLGOV_CRED_HELPER" >/dev/null || { echo "docker-credential-$RLGOV_CRED_HELPER is not on PATH" >&2; exit 1; }
     DOCKER_CONFIG=$(mktemp -d)

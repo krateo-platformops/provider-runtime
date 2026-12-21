@@ -19,7 +19,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   directory in the optional `RLGOV_DOCKER_CONFIG`, or, when the optional
   `RLGOV_CRED_HELPER` (no default) names a credential helper, a temporary config
   that maps the registry host to it (a clear error if the helper is not on
-  `PATH`). The four scripts that exported `USE_GKE_GCLOUD_AUTH_PLUGIN` no longer
+  `PATH`). The last two are mutually exclusive: setting both exits 1. The four scripts that exported `USE_GKE_GCLOUD_AUTH_PLUGIN` no longer
   do; cluster auth comes from the supplied kubeconfig and the exec plugin it
   names. The `.gitignore` rule for a token cache next to the kubeconfig is
   generic and still matches the old GKE file name.
