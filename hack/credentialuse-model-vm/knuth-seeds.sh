@@ -5,9 +5,11 @@
 # (which a heavy tail understates). Set up as remote-run.sh: go1.26.10 from
 # the checked tarball, the source from a `git archive` tar in $HOME.
 #
-# Each replicate writes ~/out/knuth-<seed>.log. The header's "children user/sys"
-# is the CPU time of all replicates together, read from this shell's `times`. The capped search is cut to
-# one schedule (CREDENTIALUSE_MODEL_SIZE_CAP=1): only the estimate is wanted.
+# Each replicate writes ~/out/knuth-<seed>.log. The header's "replicates
+# user/sys" is the CPU time of the replicates alone: this shell's `times` read
+# just before the first starts and again after the last wait, and the
+# difference (so the tar and the test build are not counted). The capped
+# search is cut to one schedule (CREDENTIALUSE_MODEL_SIZE_CAP=1): only the estimate is wanted.
 # However it ends, it writes ~/out/DONE, packs ~/out into ~/out.tar.gz, and
 # then writes ~/DONE with the same exit line. The machine stays up: ~/DONE
 # means the run has finished, and the caller copies ~/out.tar.gz and then
@@ -112,6 +114,10 @@ cpu=$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | sed 1q) || tr
 go test -c -o "$HOME/credentialuse.test" ./pkg/credentialuse/
 cd pkg/credentialuse
 set +e
+# `times` must run in this shell: in $(...) it runs in a subshell, which has
+# no children. Its last line is this shell's children's user and sys time.
+kids() { times > "$HOME/out/times.tmp"; kt=$(tail -n 1 "$HOME/out/times.tmp"); rm -f "$HOME/out/times.tmp"; }
+kids; t0=$kt
 start=$(date +%s)
 pids=()
 for i in $(seq 0 $((reps - 1))); do
@@ -126,11 +132,11 @@ rc=0
 for p in "${pids[@]}"; do
   wait "$p" || rc=$?
 done
-# CPU seconds of every replicate, from this shell's children. `times` must
-# run in this shell: in $(...) it runs in a subshell, which has no children.
-times > "$HOME/out/times.tmp"
-t=$(tail -n 1 "$HOME/out/times.tmp")
-rm -f "$HOME/out/times.tmp"
-echo "end $(date -u '+%Y-%m-%d %H:%M:%S UTC'); wall $(( $(date +%s) - start ))s; children user/sys $t; worst exit $rc; $(uptime)" >> "$HOME/out/knuth.header"
+# The replicates' own CPU seconds: the children's time now minus before the
+# first started.
+kids; t1=$kt
+used=$(awk -v a="$t0" -v b="$t1" 'function sec(x, m, r) { split(x, m, "m"); r = m[2]; sub("s", "", r); return m[1] * 60 + r }
+  BEGIN { split(a, A, " "); split(b, B, " "); printf "%.1fs %.1fs", sec(B[1]) - sec(A[1]), sec(B[2]) - sec(A[2]) }')
+echo "end $(date -u '+%Y-%m-%d %H:%M:%S UTC'); wall $(( $(date +%s) - start ))s; replicates user/sys $used; worst exit $rc; $(uptime)" >> "$HOME/out/knuth.header"
 finished=1
 exit $rc

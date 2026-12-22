@@ -116,7 +116,11 @@ sample() {
   # The sleep is waited for, so a TERM ends it too: no sleep outlives the
   # sampler.
   trap 'kill "$sl" 2>/dev/null; exit 0' TERM
-  for i in $(seq 1 $(( $(echo "$DUR" | sed 's/m//') * 3 - 1 ))); do sleep 20 & sl=$!; wait "$sl"; r=$(ps -C ct.test -o rss= | awk '{s+=$1} END {printf "%.1f", s/1e6}'); top -b -n1 | sed -n 3p | awk -v t="$(date -u +%T)" -v r="$r" '{print t, $2"% user", r" GB"}'; done
+  for i in $(seq 1 $(( $(echo "$DUR" | sed 's/m//') * 3 - 1 ))); do sleep 20 & sl=$!; wait "$sl"; r=$(ps -C ct.test -o rss= | awk '{s+=$1} END {printf "%.1f", s/1e6}'); top -b -n1 | sed -n 3p | awk -v t="$(date -u +%T)" -v r="$r" '{
+      # The number before "us", whatever the spacing: "%Cpu(s):100.0 us" has no space after the colon.
+      if (match($0, /[0-9]+([.,][0-9]+)? +us/)) { v = substr($0, RSTART, RLENGTH); sub(/ +us/, "", v); sub(",", ".", v); print t, v"% user", r" GB" }
+      else print t, "unparsed (top said: " $0 ")", r" GB" }
+      END { if (NR == 0) print t, "unparsed (top gave no line)", r" GB" }'; done
 }
 # Set to 1 by run() when any test process of any layout exits non-zero. The
 # remaining layouts still run; the script ends with exit 1.
@@ -170,7 +174,8 @@ run() { # name, GOGC, GOMEMLIMIT (total), layout (one|each)
   done
   # A crashed test has no "throughput:" line: grep finding none is not an error.
   { grep -h "throughput:" "$HOME/out/$name"*.log || true; } | sed "s/^ */$name /" >> "$HOME/out/layouts.txt"
-  awk '{gsub("%","",$2); s+=$2; n++} END {if (n) printf "'"$name"' user CPU: mean %.1f%% over %d samples\n", s/n, n; else printf "'"$name"' user CPU: no samples\n"}' "$HOME/out/$name.cpu" >> "$HOME/out/layouts.txt"
+  # A sample that could not be parsed is left out of the sum and the count, and said so.
+  awk '$2 ~ /^[0-9.]+%$/ {gsub("%","",$2); s+=$2; n++; next} {u++} END {if (n) printf "'"$name"' user CPU: mean %.1f%% over %d samples", s/n, n; else printf "'"$name"' user CPU: no samples"; if (u) printf " (%d unparsed, left out)", u; printf "\n"}' "$HOME/out/$name.cpu" >> "$HOME/out/layouts.txt"
 }
 memlim=$(( mem * 7 / 10 ))GiB
 run shared-gogc100 100 off one

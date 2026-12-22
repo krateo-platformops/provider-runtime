@@ -13,7 +13,8 @@ Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
 ## 2026-12-22 — hack: VM test scripts no longer cut a healthy suite, drop a memory limit or hide failed runs (no release)
-- **Found by running the three scripts whole on a VM (#205).**
+- **Found by running the three scripts whole on a VM (#205); a second run on a
+  VM found the last two fixes below.**
 - **`remote-verify.sh` gets `-timeout 30m`,** CI's value. Without it, go test's
   default of 10 minutes a package stopped `pkg/credentialuse` mid-suite, and
   the revert check never ran.
@@ -26,9 +27,18 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   the other layouts, and the script ends with exit 1. The CPU mean no longer
   divides by zero when there are no samples, and no sampler `sleep` outlives
   the run.
-- **`knuth-seeds.sh` records the replicates' CPU time.** `times` ran in a
-  `$(...)` subshell, which has no children, so the header said zero. It now runs
-  in the script's own shell.
+- **`knuth-seeds.sh` records the replicates' CPU time, and only theirs.**
+  `times` ran in a `$(...)` subshell, which has no children, so the header said
+  zero. It now runs in the script's own shell. Its children also include `tar`
+  and the test build, so it is read just before the first replicate starts and
+  again after the last wait, and the header gives the difference
+  (`replicates user/sys`, in seconds).
+- **The `throughput.sh` sampler reads the user CPU at full load.** `top` prints
+  `%Cpu(s):100.0 us` with no space after the colon, so the second field was
+  `us,` and those samples entered the mean as 0 (39.6% reported, about 99%
+  real). The sampler now takes the number before `us` whatever the spacing. A
+  sample it cannot parse is written as `unparsed` in the `.cpu` file and left
+  out of both the sum and the count of the mean, which says how many.
 - The other two scripts were read for the same three classes; no defect found.
 
 ## 2026-12-21 — hack: VM test scripts leave the machine up and mark completion (no release)
