@@ -36,10 +36,13 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   The same holds for `ConfigMapKeySelector`. A `Reference` value can no longer
   be assigned to or read from `sel.Reference`; copy the two fields instead.
 - **Deepcopy:** `zz_generated.deepcopy.go` loses the `out.Reference =
-  in.Reference` lines of both selectors (both are now plain `*out = *in`).
-  `controller-gen` was not run for this change; the file was edited to what it
-  writes for a struct of strings. CI has no generated-code check, so
-  `make generate` should leave the file unchanged.
+  in.Reference` lines of both selectors (both are now plain `*out = *in`). The
+  file was first edited by hand; the new CI job below confirms it against
+  `controller-gen`.
+- **CI: new job `generated`** runs `go generate -tags generate ./...` and fails
+  with the diff when the tree changes (fix: `make generate` and commit); it is
+  in the `needs` of `tests`. It was shown to fail with a wrong line in a
+  generated file.
 - **Tests** (`apis/common/v1/selector_schema_test.go`): the JSON of both
   types against fixed strings, the required fields by reflection, and the six
   descriptions plus `Reference`'s two, read from the source comments.
