@@ -17,6 +17,8 @@
 # setup stops the block with exit code 2. Results are committed after each
 # round, by explicit path. step_report.py <prefix> reads them.
 cd "$(dirname "$0")" || exit 1
+# shellcheck disable=SC1091
+. ./driver.sh
 P=${1:?usage: step_block.sh <prefix> <cpu limit> <rounds> <old tag> <new tag>}
 export RLGOV_CPU=${2:?cpu limit}
 ROUNDS=${3:?rounds}
@@ -83,7 +85,7 @@ expected, written before run 1, from the step's rules and the 2026-11-08 calibra
 - at 100m: one call's 20ms of CPU is two periods of quota, so pressure is high at any concurrency. No figure is predicted; the block reports what happens.
 
 also reported per arm: local (mean and minimum), cuts, calls in flight (median), each call's CPU stretched to wall time (median), failed probes, liveness kills.
-driver power: $(pmset -g ps | head -1)
+driver power: $(driver_power)
 SETTINGS
 bash nodeid.sh "$P-start"
 commit_results "chore(hack): settings for the CPU step block $P" "$rel/results/$P-settings.txt" "$rel/results/node-identity.txt"

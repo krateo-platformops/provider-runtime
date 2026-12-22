@@ -12,6 +12,26 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-22 — hack: the measurement harness runs from macOS or Linux (no release)
+- **#209: the driver scripts called `pmset`, which exists only on macOS.** On
+  Linux `prun.sh` printed `pmset: command not found`, found no sleeps and said
+  nothing in the run log; the block scripts wrote an empty `driver power:`.
+- **`hack/rlgov-measure/driver.sh`** holds the driver-machine checks, sourced
+  by `prun.sh` and the block scripts. Where `pmset` is missing, fails or prints
+  nothing, a function says in words that the check was not made and why. On
+  macOS the output is as before.
+- **Every run log gets a `# driver_sleep_check=` line** (made, with the
+  window and the sleeps found, or not made, with the reason). A check that
+  could not run does not discard the run: the wall-clock jump check works on
+  every system and stays the guard. The report scripts read only `STAT`, `LOG`,
+  `# restarts=` and `# DISCARDED` lines, so the new line changes none of them.
+- **`powerwatch.sh`** reads a laptop battery, so it now stops at once with a
+  message on a machine without `pmset` or a battery.
+- **`release-notes.yaml`:** only stale comments corrected. The shared
+  workflow writes notes with OVHcloud AI Endpoints when its token arrives and
+  otherwise with a Claude credential; a run that publishes the fallback body
+  ends red, a missing credential stays green with a warning.
+
 ## 2026-12-22 — ci: the credentialuse tests run as shards (no release)
 - **#207: the tests of `pkg/credentialuse` run as 4 shards in CI.** One run of
   the package took 1400 to 1600 s against the 1800 s limit of `-timeout 30m`:

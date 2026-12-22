@@ -5,11 +5,16 @@
 # It is a TOP-LEVEL workflow rather than a job inside release-oci, and that is load-bearing. A called
 # workflow's permissions are capped at its caller's, and the release-oci shims pin `contents: read`,
 # so a nested job could never write a release body or a CHANGELOG. Custom secrets are not inherited
-# down a nested call either, so ANTHROPIC_API_KEY would not arrive. Triggering at the top level gives
+# down a nested call either, so the notes credential would not arrive. Triggering at the top level gives
 # both natively — which is why this needs no PAT.
 #
-# Notes never fail a release: every sink in the reusable is independently guarded, and a missing or
-# expired credential skips the job with a warning rather than a red tick.
+# The reusable writes the notes with OVHcloud AI Endpoints when the org secret OVH_AI_ENDPOINTS_TOKEN
+# arrives (it does here, through `secrets: inherit`), and otherwise with a Claude credential.
+#
+# Notes never stop a release from existing: the release is created and given a body before anything can
+# fail, and every sink in the reusable is independently guarded. A run that publishes the fallback body
+# (the generation failed) ends red, so a thin body is noticed. Only a missing credential stays green,
+# with a warning.
 name: release-notes
 
 on:
@@ -28,7 +33,7 @@ jobs:
     uses: krateo-platformops/.github/.github/workflows/release-notes.yaml@main # floating: 2026-11-30 same org owns the reusable; pinning buys no review gate this org does not already have and costs a PR in every consumer per shared CI fix
     permissions:
       contents: write # the release body and the CHANGELOG commit
-      id-token: write # claude-code-action's GitHub App auth; the reusable cannot grant itself this
-    secrets: inherit  # CLAUDE_CODE_OAUTH_TOKEN, and the optional Slack/feed credentials
+      id-token: write # claude-code-action's GitHub App auth (the Claude path); the reusable cannot grant itself this
+    secrets: inherit  # OVH_AI_ENDPOINTS_TOKEN or the Claude credential, and the optional Slack/feed credentials
     with:
       tag: ${{ github.event.inputs.tag || '' }}

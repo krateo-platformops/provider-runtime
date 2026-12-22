@@ -18,6 +18,8 @@
 # are committed after each round, by explicit path. Runs are named c2-*, so the
 # first block's c-* logs are never overwritten.
 cd "$(dirname "$0")" || exit 1
+# shellcheck disable=SC1091
+. ./driver.sh
 bash setup.sh || { echo "BLOCK-STOPPED: cluster setup failed"; exit 2; }
 NEW=${1:?usage: cpu_block.sh <image tag>}
 export RLGOV_PROBE=incident-provider
@@ -87,7 +89,7 @@ benefit: the off arm gets liveness kills, and 50 removes or clearly cuts them, b
 cost: Observes per second, median of 5 runs, against off; and failed probes that did not kill, per arm.
 also reported: whether 75 engaged at all, as cuts, local below 16 and calls in flight. With the local gate in the queue (provider-runtime#40) a gated arm defers nothing for local capacity, so deferrals no longer show it.
 
-driver power: $(pmset -g ps | head -1)
+driver power: $(driver_power)
 EOF
 bash nodeid.sh cpu2-start
 commit_results "chore(hack): settings for the CPU threshold block re-run" "$rel/results/cpu2-settings.txt" "$rel/results/node-identity.txt"

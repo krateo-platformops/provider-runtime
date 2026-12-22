@@ -25,6 +25,8 @@
 # list is exactly those files. A failed commit doesn't stop the block: the logs
 # are on disk.
 cd "$(dirname "$0")" || exit 1
+# shellcheck disable=SC1091
+. ./driver.sh
 bash setup.sh || { echo "BLOCK-STOPPED: cluster setup failed"; exit 2; }
 NEW=${1:?usage: block.sh <image tag of the fixed commit>}
 CTRL=ctrl3
@@ -90,8 +92,8 @@ fi
   echo "new arm's settings, all defaults: Go limit 0.8 of memory.max, headroom soft cut 15%, sample 1s, CPU threshold 50, startup ramp 2s, recovery 30s"
   echo "control's settings, all defaults: working-set ratios 0.80/0.90, sample 1s, CPU threshold 50, startup ramp 2s, recovery 30s"
   echo "order: ABBA, ramp pairs 1 to 20, then cold pairs 1 to 10; pair i runs new first when i is odd"
-  echo "driver power: $(pmset -g ps | head -1)"
-  echo "driver sleep setting: $(pmset -g | grep -E '^ *sleep ' | cut -c1-100)"
+  echo "driver power: $(driver_power)"
+  echo "driver sleep setting: $(driver_sleep_setting)"
 } > results/block2-settings.txt
 bash nodeid.sh block2-start
 commit_results "chore(hack): settings for the confirmation block re-run" "$rel/results/block2-settings.txt" "$rel/results/node-identity.txt"
