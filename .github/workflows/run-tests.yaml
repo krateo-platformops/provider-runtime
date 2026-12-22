@@ -218,8 +218,7 @@ jobs:
 
   # The zz_generated files are written by controller-gen (apis/apis.go). This
   # regenerates them and fails when the tree differs, so a hand edit, or a type
-  # change without `make generate`, can't merge. apis/apis.go carries the
-  # `generate` build tag, so the tag is needed for go:generate to see it.
+  # change without `make generate`, can't merge.
   generated:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -231,7 +230,7 @@ jobs:
         with:
           go-version: 'stable'
       - name: Regenerate
-        run: go generate -tags generate ./...
+        run: go generate ./...
       - name: Fail if generated code differs
         run: |
           if [ -n "$(git status --porcelain)" ]; then

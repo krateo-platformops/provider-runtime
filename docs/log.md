@@ -39,7 +39,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   in.Reference` lines of both selectors (both are now plain `*out = *in`). The
   file was first edited by hand; the new CI job below confirms it against
   `controller-gen`.
-- **CI: new job `generated`** runs `go generate -tags generate ./...` and fails
+- **CI: new job `generated`** runs `go generate ./...` and fails
   with the diff when the tree changes (fix: `make generate` and commit); it is
   in the `needs` of `tests`. It was shown to fail with a wrong line in a
   generated file.
