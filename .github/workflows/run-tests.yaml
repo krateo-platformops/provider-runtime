@@ -9,6 +9,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
@@ -29,37 +32,113 @@ jobs:
           assets="$("$(go env GOPATH)/bin/setup-envtest" use -p path 1.37.0)"
           test -n "$assets"
           echo "KUBEBUILDER_ASSETS=$assets" >> "$GITHUB_ENV"
-      # pkg/credentialuse's envtests run one at a time and took 468 to 480
-      # seconds here in the last runs of #126, #127 and #129. go test's default
-      # limit of 10 minutes a package would cut a larger run that is healthy. A
-      # package that hangs is still cut, at 30.
+      # Every package but pkg/credentialuse, whose tests run in the
+      # `credentialuse` job below. Its sub-packages stay here. go test's
+      # default limit of 10 minutes a package would cut a larger run that is
+      # healthy. A package that hangs is still cut, at 30. The step fails
+      # unless the exclusion removes exactly one package, so a rename of the
+      # package can't leave it run nowhere, or run twice.
       - name: Run coverage
-        run: go test -race -timeout 30m -coverprofile=coverage.txt -covermode=atomic ./...
+        run: |
+          mod="$(go list -m)"
+          all="$(go list ./...)"
+          rest="$(printf '%s\n' "$all" | grep -vx "${mod}/pkg/credentialuse" || true)"
+          n_all="$(printf '%s\n' "$all" | wc -l)"
+          n_rest="$(printf '%s\n' "$rest" | grep -c . || true)"
+          echo "packages: ${n_all} in all, ${n_rest} here, $((n_all - n_rest)) left to the credentialuse job"
+          test "$((n_all - n_rest))" -eq 1
+          mapfile -t pkgs <<< "$rest"
+          go test -race -timeout 30m -coverprofile=coverage.txt -covermode=atomic "${pkgs[@]}"
       # pkg/credentialuse's premise tests pin the API facts the credential-use
       # protocol rests on, the authorizer's exact RBAC message among them
-      # (docs/design-credential-use-finalizer.md §6.2). The run above has them
-      # on 1.37.0; this runs them again on Krateo's minimum Kubernetes, 1.36
+      # (docs/design-credential-use-finalizer.md §6.2). The credentialuse job's
+      # shards have them on 1.37.0; this runs them again on Krateo's minimum Kubernetes, 1.36
       # (the user's decision, design §18), at its latest patch.
       - name: Premise tests on the minimum Kubernetes (1.36)
         run: |
           assets="$("$(go env GOPATH)/bin/setup-envtest" use -p path 1.36.2)"
           test -n "$assets"
           KUBEBUILDER_ASSETS="$assets" go test -race -count=1 -run '^TestPremise' ./pkg/credentialuse/
-      # The credential-use protocol's schedules, searched exhaustively within
-      # their bounds (pkg/credentialuse/model_test.go). Under -race the run
-      # above walks random schedules only: the model runs one coroutine at a
-      # time, so the race detector finds nothing there and only slows it.
-      # The searches with one preemption and one fault together are about a
-      # million schedules, so the step can take tens of minutes; -v logs each
-      # search's size and time, and the random walks' seed. The comparison of
-      # rule R against no R (TestModelStatefulAgreesWithStateless) skips here,
-      # with no plan set: it is the model-differential job's.
-      - name: Credential-use model, exhaustive schedules
-        run: go test -v -count=1 -timeout 90m -run '^TestModel' ./pkg/credentialuse/
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v6
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  # pkg/credentialuse has 669 top-level tests. Only 7 use t.Parallel; the rest
+  # run one at a time against one shared API server, and they share
+  # cluster-scoped state (CRDs, namespaces, package-level seams), so they
+  # can't run in parallel inside one process. Run as one package, measured on
+  # 8 vCPU (#207), they took 1271 s of 1329 s; in CI, 1400 to 1600 s against
+  # the 1800 s limit of -timeout 30m. No single test explains it: the slowest
+  # is 86 s, and the 45 slowest together take 880 s.
+  #
+  # So the tests run as 4 shards, each its own job with its own runner and its
+  # own envtest API server. hack/test-shard.sh deals the names from
+  # `go test -list` out round-robin, so a new test lands in a shard by itself.
+  # The `--check` step fails unless the shards together are exactly the list,
+  # and the script fails a shard whose tests that ran are not the ones it was
+  # given (a -run pattern that matches nothing exits 0 in Go). The flags are
+  # those of the build job's run; each shard uploads its coverage, and Codecov
+  # merges the uploads.
+  credentialuse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 'stable'
+      - name: Gather dependencies
+        run: go mod download
+      # The same setup-envtest pin and version as the build job.
+      - name: Install envtest binaries
+        run: |
+          go install sigs.k8s.io/controller-runtime/tools/setup-envtest@v0.25.3-0.20261103101737-9603adbb18be
+          assets="$("$(go env GOPATH)/bin/setup-envtest" use -p path 1.37.0)"
+          test -n "$assets"
+          echo "KUBEBUILDER_ASSETS=$assets" >> "$GITHUB_ENV"
+      - name: Check that the shards are exactly the list of tests
+        run: hack/test-shard.sh --check ./pkg/credentialuse 4 -race
+      - name: Run shard ${{ matrix.shard }} of 4
+        run: hack/test-shard.sh ./pkg/credentialuse ${{ matrix.shard }} 4 -race -timeout 30m -coverprofile=coverage.txt -covermode=atomic
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v6
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+
+  # The credential-use protocol's schedules, searched exhaustively within
+  # their bounds (pkg/credentialuse/model_test.go). It was a step of the build
+  # job, after the coverage step; it is its own job so that it runs beside
+  # the other jobs. The TestModel tests don't use envtest (none calls
+  # cutest.Require), and TestMain starts no server when KUBEBUILDER_ASSETS is
+  # unset, so, like model-differential, this job installs no envtest. Under
+  # -race the run of the shards walks random schedules only: the model runs
+  # one coroutine at a time, so the race detector finds nothing there and only
+  # slows it. The searches with one preemption and one fault together are
+  # about a million schedules, so the step can take tens of minutes; -v logs
+  # each search's size and time, and the random walks' seed. The comparison of
+  # rule R against no R (TestModelStatefulAgreesWithStateless) skips here,
+  # with no plan set: it is the model-differential job's.
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 'stable'
+      - name: Gather dependencies
+        run: go mod download
+      - name: Credential-use model, exhaustive schedules
+        run: go test -v -count=1 -timeout 90m -run '^TestModel' ./pkg/credentialuse/
 
   # The credential-use model's comparison of the quiet-segment reduction
   # (rule R) against no reduction, on every push: the three Teardown
@@ -146,3 +225,23 @@ jobs:
     permissions:
       contents: read
     uses: krateo-blueprints/charts/.github/workflows/pinned-uses.yaml@f7efb919f4c8fbe37b01520e37790ab4b7404e63 # 1.14.2
+
+  # One stable name for "all tests passed", for branch protection to require:
+  # the jobs above come and go (shards, model), this name doesn't. `if:
+  # always()` makes it run when a job it needs failed, was cancelled or was
+  # skipped, and it fails unless every one of them has the result `success`.
+  tests:
+    runs-on: ubuntu-latest
+    if: always()
+    permissions:
+      contents: read
+    needs: [build, credentialuse, model, model-differential, hack-module, lint, lint-docs]
+    steps:
+      - name: Every test job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: ${RESULTS}"
+          for r in ${RESULTS}; do
+            test "$r" = success
+          done

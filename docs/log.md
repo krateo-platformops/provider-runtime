@@ -12,6 +12,25 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-22 — ci: the credentialuse tests run as shards (no release)
+- **#207: the tests of `pkg/credentialuse` run as 4 shards in CI.** One run of
+  the package took 1400 to 1600 s against the 1800 s limit of `-timeout 30m`:
+  669 top-level tests, only 7 with `t.Parallel`, one shared API server. Each
+  shard is a job of its own with its own runner and API server. No test is
+  changed or skipped.
+- **`hack/test-shard.sh`** deals the names from `go test -list` out
+  round-robin and runs one shard. It fails if the list is empty, if the tests
+  that ran are not the ones the shard was given, or if `go test` fails.
+  `--check` proves that the shards together are exactly the list; CI runs it.
+  `make test-shard PKG=… SHARD=… SHARDS=…` runs one locally.
+- **Jobs.** `build` keeps every other package and the 1.36 premise tests.
+  The exhaustive model search moved to its own job, `model`. A last job,
+  `tests`, fails unless every test and lint job succeeded: one stable name
+  for "all tests passed".
+- **`remote-verify.sh`** still runs the package whole, in one process, which
+  took 1281 s on 8 vCPU. CI's 30 minutes now apply to a quarter of it, so the
+  script has its own limit, `-timeout 60m`.
+
 ## 2026-12-22 — hack: VM test scripts no longer cut a healthy suite, drop a memory limit or hide failed runs (no release)
 - **Found by running the three scripts whole on a VM (#205); a second run on a
   VM found the last two fixes below.**

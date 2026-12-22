@@ -36,6 +36,15 @@ tidy: ## go mod tidy
 test: ## go test
 	go test -v ./...
 
+# One shard of a package's tests, as CI's credentialuse job runs them. The
+# tests that need envtest need KUBEBUILDER_ASSETS set.
+PKG ?= ./pkg/credentialuse
+SHARD ?= 1
+SHARDS ?= 4
+.PHONY: test-shard
+test-shard: ## run one shard of a package's tests: make test-shard PKG=./pkg/credentialuse SHARD=1 SHARDS=4
+	hack/test-shard.sh $(PKG) $(SHARD) $(SHARDS) -race
+
 # The same checks as the hack-module CI job: hack/rlgov-measure is a nested
 # module that uses this one through a replace.
 .PHONY: check-hack

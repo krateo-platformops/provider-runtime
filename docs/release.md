@@ -29,8 +29,12 @@ chart repos use never fired here; release notes start at v1.5.3 (#16).
 
 One workflow, `.github/workflows/run-tests.yaml` (**Test and coverage**),
 runs on every pull request to `main`: `go test -race -coverprofile=…
--covermode=atomic ./...` plus a Codecov upload (needs the `CODECOV_TOKEN`
-secret). The `lint` job runs golangci-lint at the version that job pins, and
+-covermode=atomic` on every package but `pkg/credentialuse` (job `build`),
+plus a Codecov upload (needs the `CODECOV_TOKEN` secret). The tests of
+`pkg/credentialuse` run as 4 shards, each its own job (`credentialuse`), dealt
+out by `hack/test-shard.sh`; the exhaustive model search is the `model` job.
+The `tests` job at the end fails unless all the test and lint jobs succeeded:
+it is the one name to require. The `lint` job runs golangci-lint at the version that job pins, and
 `make lint` uses whichever `golangci-lint` is on `PATH`, so install the same
 version locally. The `lint-docs` job (this standard's conformance check) runs
 alongside them, and `security.yml` runs the org's shared security checks.
