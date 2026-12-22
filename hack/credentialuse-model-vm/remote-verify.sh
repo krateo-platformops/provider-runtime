@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs a branch's pre-push checks on a disposable VM, from a git bundle, as
-# remote-run-bundle.sh does: the whole repo as CI's build job runs it (envtest
-# assets set, -race, every package), then, if that passes, a revert-check
+# remote-run-bundle.sh does: every package with envtest assets and -race, the
+# tests of CI's build and credentialuse jobs in one run (without CI's shards,
+# and without the TestModel tests), then, if that passes, a revert-check
 # script. The VM gets no GitHub credentials: the source is a bundle copied to
 # $HOME, cloned, and checked out at the commit given.
 #
@@ -112,7 +113,10 @@ set +e
 # SKIP_CI=1 runs only the revert check: for a rerun over a delta when the
 # code under test hasn't changed since a passing run.
 if [ "${SKIP_CI:-}" != 1 ]; then
-  /usr/bin/time -v go test -race -count=1 -skip '^TestModel' ./... > "$HOME/out/ci.log" 2> "$HOME/out/ci.time"
+  # CI runs pkg/credentialuse in shards, with 30 minutes for each. Here it runs
+  # whole, one test at a time, and took 1281 s on 8 vCPU: go test's default of
+  # 10 minutes a package cuts it, and 30 leaves little room on a slower VM.
+  /usr/bin/time -v go test -race -timeout 60m -count=1 -skip '^TestModel' ./... > "$HOME/out/ci.log" 2> "$HOME/out/ci.time"
   rc=$?
   echo "ci end $(date -u '+%Y-%m-%d %H:%M:%S UTC'); go test exit $rc; $(uptime)" >> "$HOME/out/header"
   [ $rc -ne 0 ] && exit $rc

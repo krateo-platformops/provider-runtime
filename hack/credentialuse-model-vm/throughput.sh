@@ -22,6 +22,10 @@
 # unknown) and the vCPUs; the optional MACHINE env var is a free-form label for
 # the caller's own name of the machine size, recorded when set.
 #
+# The exit code of every test process is written to layouts.txt next to its
+# layout's name (a process killed by a signal gives 128+n). A failed process
+# does not stop the remaining layouts; the script then ends with exit 1.
+#
 # An interrupted run (a dropped connection, a signal) may leave its test
 # process running: after "; interrupted" in ~/DONE, use a new machine.
 #
@@ -107,15 +111,36 @@ echo "source $tarf, arch $(uname -m), cpu ${cpu:-unknown}${MACHINE:+, machine $M
 searches=('^deletions around the grace, small, \{0,1\}$' '^deletions around the grace, small, \{1,0\}$' '^acquire against release, \{0,1\}$' '^acquire against release, \{1,0\}$')
 all='^(deletions around the grace, small|acquire against release), \{[01],[01]\}$'
 cd "$dir/pkg/credentialuse"
-sample() { for i in $(seq 1 $(( $(echo "$DUR" | sed 's/m//') * 3 - 1 ))); do sleep 20; r=$(ps -C ct.test -o rss= | awk '{s+=$1} END {printf "%.1f", s/1e6}'); top -b -n1 | sed -n 3p | awk -v t="$(date -u +%T)" -v r="$r" '{print t, $2"% user", r" GB"}'; done; }
+sample() {
+  local i r sl
+  # The sleep is waited for, so a TERM ends it too: no sleep outlives the
+  # sampler.
+  trap 'kill "$sl" 2>/dev/null; exit 0' TERM
+  for i in $(seq 1 $(( $(echo "$DUR" | sed 's/m//') * 3 - 1 ))); do sleep 20 & sl=$!; wait "$sl"; r=$(ps -C ct.test -o rss= | awk '{s+=$1} END {printf "%.1f", s/1e6}'); top -b -n1 | sed -n 3p | awk -v t="$(date -u +%T)" -v r="$r" '{
+      # The number before "us", whatever the spacing: "%Cpu(s):100.0 us" has no space after the colon.
+      if (match($0, /[0-9]+([.,][0-9]+)? +us/)) { v = substr($0, RSTART, RLENGTH); sub(/ +us/, "", v); sub(",", ".", v); print t, v"% user", r" GB" }
+      else print t, "unparsed (top said: " $0 ")", r" GB" }
+      END { if (NR == 0) print t, "unparsed (top gave no line)", r" GB" }'; done
+}
+# Set to 1 by run() when any test process of any layout exits non-zero. The
+# remaining layouts still run; the script ends with exit 1.
+anyfail=0
 run() { # name, GOGC, GOMEMLIMIT (total), layout (one|each)
-  name=$1 gogc=$2 lim=$3 layout=$4
+  # Everything here is local: a global assigned here (the first layout's
+  # "off" in lim) would reach the layouts that run after it.
+  local name=$1 gogc=$2 lim=$3 layout=$4
+  local sp per i s p c codes="" pids=()
   echo "== $name: GOGC=$gogc GOMEMLIMIT=$lim layout=$layout, start $(date -u +%T) (epoch $(date -u +%s))" >> "$HOME/out/layouts.txt"
   sample > "$HOME/out/$name.cpu" &
   sp=$!
+  # The exit code of every test process is collected, and a failure does not
+  # end the script (set -e is on): the code is read with `|| c=$?`. A process
+  # killed by a signal gives 128+n, recorded as it is.
   if [ "$layout" = one ]; then
+    c=0
     env GOGC=$gogc GOMEMLIMIT=$lim CREDENTIALUSE_MODEL_THROUGHPUT=$DUR "CREDENTIALUSE_MODEL_THROUGHPUT_ONLY=$all" CREDENTIALUSE_MODEL_DIFF_WORKERS=$n CREDENTIALUSE_MODEL_PROGRESS_EVERY=50000 \
-      "$HOME/ct.test" -test.run '^TestModelSplitThroughput$' -test.v -test.timeout 30m > "$HOME/out/$name.log" 2>&1
+      "$HOME/ct.test" -test.run '^TestModelSplitThroughput$' -test.v -test.timeout 30m > "$HOME/out/$name.log" 2>&1 || c=$?
+    codes=" $c"
   else
     # A share of the limit per process, or none. The test comes first: with
     # set -u, $(( off / 4 )) is an unbound variable, which ended the layout
@@ -124,17 +149,39 @@ run() { # name, GOGC, GOMEMLIMIT (total), layout (one|each)
     i=0; for s in "${searches[@]}"; do
       env GOGC=$gogc GOMEMLIMIT=$per CREDENTIALUSE_MODEL_THROUGHPUT=$DUR "CREDENTIALUSE_MODEL_THROUGHPUT_ONLY=$s" CREDENTIALUSE_MODEL_DIFF_WORKERS=$n CREDENTIALUSE_MODEL_PROGRESS_EVERY=50000 \
         "$HOME/ct.test" -test.run '^TestModelSplitThroughput$' -test.v -test.timeout 30m > "$HOME/out/$name.$i.log" 2>&1 &
+      pids+=($!)
       i=$((i+1))
     done
-    wait $(jobs -p | grep -v "^$sp$") 2>/dev/null || true
+    # Each test process is waited for by the PID recorded at launch, so the
+    # sampler is not waited for here and each code is its own process's.
+    for p in "${pids[@]}"; do
+      c=0
+      wait "$p" || c=$?
+      codes="$codes $c"
+    done
   fi
-  kill $sp 2>/dev/null || true
-  grep -h "throughput:" "$HOME/out/$name"*.log | sed "s/^ */$name /" >> "$HOME/out/layouts.txt"
-  awk '{gsub("%","",$2); s+=$2; n++} END {printf "'"$name"' user CPU: mean %.1f%% over %d samples\n", s/n, n}' "$HOME/out/$name.cpu" >> "$HOME/out/layouts.txt"
+  # The sampler is not a test: it may have ended already, and its status is
+  # not a result.
+  kill "$sp" 2>/dev/null || true
+  wait "$sp" 2>/dev/null || true
+  echo "$name exit codes (one per test process, in order):$codes" >> "$HOME/out/layouts.txt"
+  for c in $codes; do
+    if [ "$c" -ne 0 ]; then
+      anyfail=1
+      echo "$name FAILED: a test process exited $c" >> "$HOME/out/layouts.txt"
+      echo "throughput.sh: $name: a test process exited $c" >&2
+    fi
+  done
+  # A crashed test has no "throughput:" line: grep finding none is not an error.
+  { grep -h "throughput:" "$HOME/out/$name"*.log || true; } | sed "s/^ */$name /" >> "$HOME/out/layouts.txt"
+  # A sample that could not be parsed is left out of the sum and the count, and said so.
+  awk '$2 ~ /^[0-9.]+%$/ {gsub("%","",$2); s+=$2; n++; next} {u++} END {if (n) printf "'"$name"' user CPU: mean %.1f%% over %d samples", s/n, n; else printf "'"$name"' user CPU: no samples"; if (u) printf " (%d unparsed, left out)", u; printf "\n"}' "$HOME/out/$name.cpu" >> "$HOME/out/layouts.txt"
 }
-lim=$(( mem * 7 / 10 ))GiB
+memlim=$(( mem * 7 / 10 ))GiB
 run shared-gogc100 100 off one
 run perprocess-gogc100 100 off each
-run shared-gogcoff off $lim one
-run perprocess-gogcoff off $lim each
+run shared-gogcoff off "$memlim" one
+run perprocess-gogcoff off "$memlim" each
 finished=1
+# Any failed test process: exit 1, after every layout ran.
+exit "$anyfail"
