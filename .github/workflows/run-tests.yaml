@@ -216,6 +216,30 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+  # The zz_generated files are written by controller-gen (apis/apis.go). This
+  # regenerates them and fails when the tree differs, so a hand edit, or a type
+  # change without `make generate`, can't merge.
+  generated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 'stable'
+      - name: Regenerate
+        run: go generate ./...
+      - name: Fail if generated code differs
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
+            git diff
+            echo "::error::Generated code is out of date. Run 'make generate' and commit the result."
+            exit 1
+          fi
+
   lint-docs:
     uses: krateo-platformops/.github/.github/workflows/lint-docs.yaml@main # floating: 2026-11-30 same org owns the reusable; pinning buys no review gate this org does not already have and costs a PR in every consumer per shared CI fix
 
@@ -235,7 +259,7 @@ jobs:
     if: always()
     permissions:
       contents: read
-    needs: [build, credentialuse, model, model-differential, hack-module, lint, lint-docs]
+    needs: [build, credentialuse, model, model-differential, hack-module, lint, lint-docs, generated]
     steps:
       - name: Every test job succeeded
         env:
