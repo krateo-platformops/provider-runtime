@@ -5,7 +5,8 @@
 # (which a heavy tail understates). Set up as remote-run.sh: go1.26.10 from
 # the checked tarball, the source from a `git archive` tar in $HOME.
 #
-# Each replicate writes ~/out/knuth-<seed>.log. The capped search is cut to
+# Each replicate writes ~/out/knuth-<seed>.log. The header's "children user/sys"
+# is the CPU time of all replicates together, read from this shell's `times`. The capped search is cut to
 # one schedule (CREDENTIALUSE_MODEL_SIZE_CAP=1): only the estimate is wanted.
 # However it ends, it writes ~/out/DONE, packs ~/out into ~/out.tar.gz, and
 # then writes ~/DONE with the same exit line. The machine stays up: ~/DONE
@@ -125,8 +126,11 @@ rc=0
 for p in "${pids[@]}"; do
   wait "$p" || rc=$?
 done
-# CPU seconds of every replicate, from this shell's children.
-t=$(times | tail -1)
+# CPU seconds of every replicate, from this shell's children. `times` must
+# run in this shell: in $(...) it runs in a subshell, which has no children.
+times > "$HOME/out/times.tmp"
+t=$(tail -n 1 "$HOME/out/times.tmp")
+rm -f "$HOME/out/times.tmp"
 echo "end $(date -u '+%Y-%m-%d %H:%M:%S UTC'); wall $(( $(date +%s) - start ))s; children user/sys $t; worst exit $rc; $(uptime)" >> "$HOME/out/knuth.header"
 finished=1
 exit $rc

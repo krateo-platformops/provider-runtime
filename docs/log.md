@@ -12,6 +12,25 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-22 — hack: VM test scripts no longer cut a healthy suite, drop a memory limit or hide failed runs (no release)
+- **Found by running the three scripts whole on a VM (#205).**
+- **`remote-verify.sh` gets `-timeout 30m`,** CI's value. Without it, go test's
+  default of 10 minutes a package stopped `pkg/credentialuse` mid-suite, and
+  the revert check never ran.
+- **`throughput.sh` keeps its memory limit and reports every test process.**
+  `run()` assigned its variables without `local`, so the first layout's `off`
+  replaced the script's limit and the two `GOGC=off` layouts ran with
+  `GOMEMLIMIT=off`. The variables are local, and the script-level limit has its
+  own name. The exit code of every test process (a signal gives 128+n) is
+  written to `layouts.txt` next to the layout's name. A failure does not stop
+  the other layouts, and the script ends with exit 1. The CPU mean no longer
+  divides by zero when there are no samples, and no sampler `sleep` outlives
+  the run.
+- **`knuth-seeds.sh` records the replicates' CPU time.** `times` ran in a
+  `$(...)` subshell, which has no children, so the header said zero. It now runs
+  in the script's own shell.
+- The other two scripts were read for the same three classes; no defect found.
+
 ## 2026-12-21 — hack: VM test scripts leave the machine up and mark completion (no release)
 - **The five scripts in `hack/credentialuse-model-vm/` no longer power the VM
   off.** A stopped VM can still be billed or may not be restartable by the tool
