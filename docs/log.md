@@ -42,7 +42,8 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 - **CI: new job `generated`** runs `go generate ./...` and fails
   with the diff when the tree changes (fix: `make generate` and commit); it is
   in the `needs` of `tests`. It was shown to fail with a wrong line in a
-  generated file.
+  generated file, and at once found the file's outdated licence header
+  (2023, where `hack/boilerplate.go.txt` says 2025), now corrected.
 - **Tests** (`apis/common/v1/selector_schema_test.go`): the JSON of both
   types against fixed strings, the required fields by reflection, and the six
   descriptions plus `Reference`'s two, read from the source comments.
