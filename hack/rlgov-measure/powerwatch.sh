@@ -8,6 +8,14 @@
 # own; the block can't start another until it is resumed with SIGCONT. A pause
 # is better than a run cut short by a dead battery. It also exits when the block
 # script ends.
+# shellcheck disable=SC1091
+. "$(dirname "$0")/driver.sh"
+# It reads the battery from pmset, so it means something only on a Mac with a
+# battery. Anywhere else it would log empty readings and look like a watch.
+if ! driver_has_battery; then
+  echo "powerwatch: not watching. It needs a Mac with a battery (pmset -g batt with an InternalBattery); this machine has no pmset or no battery. Nothing was logged." >&2
+  exit 1
+fi
 pid=${1:?usage: powerwatch.sh <pid> <log>}
 log=${2:?usage: powerwatch.sh <pid> <log>}
 n=0

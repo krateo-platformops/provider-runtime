@@ -17,6 +17,8 @@
 # setup stops the block with exit code 2. Results are committed after each
 # round, by explicit path. model_report.py <prefix> [cpu target] reads them.
 cd "$(dirname "$0")" || exit 1
+# shellcheck disable=SC1091
+. ./driver.sh
 P=${1:?usage: model_block.sh <prefix> <cpu limit> <workers> <rounds> <image tag>}
 export RLGOV_CPU=${2:?cpu limit}
 export RLGOV_WORKERS=${3:?workers}
@@ -82,7 +84,7 @@ validity, checked per run and reported, never used to drop a run: the median bur
 expected, written before run 1: the step alone moves local between a cut and the ceiling, as at 250m (mean 6.3 around a knee of about 5, wall 144ms). The model should hold local near the knee with few cuts, so with a lower wall time and about the same CPU and throughput. The risk to it: at 90% of the limit the 10s stall share may still pass 50, so the step keeps cutting and the model changes little; the cuts per run show that.
 
 also reported per arm: local (mean, minimum, standard deviation), cuts, the model's M, calls in flight, failed probes, liveness kills.
-driver power: $(pmset -g ps | head -1)
+driver power: $(driver_power)
 SETTINGS
 bash nodeid.sh "$P-start"
 commit_results "chore(hack): settings for the capacity model block $P" "$rel/results/$P-settings.txt" "$rel/results/node-identity.txt"

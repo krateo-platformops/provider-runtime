@@ -19,15 +19,22 @@
 #
 # A run the driver couldn't watch is discarded, not read as a result: the log
 # keeps its data and gets a "# DISCARDED" line with the reason. Causes: macOS
-# slept or dark-woke during the run (pmset), the wall clock jumped between two
-# polls, the cluster stopped answering, or a Greeting batch failed to apply. It
+# slept or dark-woke during the run (pmset, macOS only), the wall clock jumped
+# between two polls, the cluster stopped answering, or a Greeting batch failed to apply. It
 # exits 0 for those, so a block moves on and the run still counts as run.
 #
 # A failed setup step exits 2 at once, without retrying: nothing was measured,
 # and whatever broke it will break the next run too, so a block must stop there.
+#
+# Every log has a "# driver_sleep_check=" line that says whether the sleep check
+# ran. Where pmset is missing or fails (Linux), it says "not made" and why, and
+# the run is kept: the wall-clock jump check works on every system and is the
+# guard there. "Not made" is never "no sleep".
 cd "$(dirname "$0")" || exit 1
 # shellcheck disable=SC1091
 . ./env.local
+# shellcheck disable=SC1091
+. ./driver.sh
 KC="$PWD/kubeconfig"
 k() { kubectl --kubeconfig "$KC" --context "$RLGOV_CONTEXT" "$@"; }
 R=results
@@ -40,6 +47,7 @@ note() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $1" >> "$discard"; }
 # setup_failed <why>: nothing was measured, so record it, tidy up and stop.
 setup_failed() {
   echo "# run=$name mode=$mode image=$tag seconds=$secs started=$started" > "$R/$name.log"
+  echo "# driver_sleep_check=not made: setup failed before the run" >> "$R/$name.log"
   echo "# DISCARDED setup failed: $1" >> "$R/$name.log"
   rm -f "$discard" "$R/$name.stream" "$R/$name.causes"
   bash ./cleanup-run.sh "$ns" || echo "CLEANUP-FAILED $ns"
@@ -150,10 +158,21 @@ sleep "$secs"
 kill $streamer $watcher $ramp 2>/dev/null; pkill -P $streamer 2>/dev/null
 # Timestamps in pmset's log are local, in this same format.
 window_end=$(date '+%Y-%m-%d %H:%M:%S')
-slept=$(pmset -g log | awk -v a="$window_start" -v b="$window_end" '/Entering Sleep|DarkWake from/ { t=$1" "$2; if (t>=a && t<=b) print t }' | tr '\n' ',')
-[ -n "$slept" ] && note "macOS slept or dark-woke during the run: $slept"
+# A check that could not run does not discard the run: the wall-clock jump check
+# above works on every system and stays the guard.
+if slept=$(driver_sleeps_in "$window_start" "$window_end"); then
+  if [ -n "$slept" ]; then
+    note "macOS slept or dark-woke during the run: $slept"
+    sleep_check="made ($window_start to $window_end): the driver slept or dark-woke at $slept"
+  else
+    sleep_check="made ($window_start to $window_end): no sleep or dark wake"
+  fi
+else
+  sleep_check="not made: $slept; only the wall-clock jump check guards this run"
+fi
 {
   echo "# run=$name mode=$mode image=$tag cpu=$cpu mem=$mem env=$* seconds=$secs started=$started ended=$(date +%Y-%m-%dT%H:%M:%S) workload=$load"
+  echo "# driver_sleep_check=$sleep_check"
   sed 's/^/# DISCARDED /' "$discard"
   echo "# rollout=$rollout"
   echo "# probe=$(k -n "$ns" get deploy measure -o jsonpath='{.spec.template.spec.containers[0].livenessProbe}')"
