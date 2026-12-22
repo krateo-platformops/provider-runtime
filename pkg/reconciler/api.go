@@ -98,7 +98,7 @@ func (u *RetryingCriticalAnnotationUpdater) UpdateCriticalAnnotations(ctx contex
 // assign makes the object dst points to equal src, which has dst's type.
 func assign(dst, src client.Object) error {
 	d, s := reflect.ValueOf(dst), reflect.ValueOf(src)
-	if d.Kind() != reflect.Ptr || d.IsNil() || d.Type() != s.Type() {
+	if d.Kind() != reflect.Pointer || d.IsNil() || d.Type() != s.Type() {
 		return errors.New(errCopyObject)
 	}
 	d.Elem().Set(s.Elem())

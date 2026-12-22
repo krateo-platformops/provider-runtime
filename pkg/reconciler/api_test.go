@@ -47,6 +47,9 @@ type storedObject struct {
 	// updateErrs, when set, are returned by the Updates in order, one each,
 	// without storing anything; an Update past the list stores as usual.
 	updateErrs []error
+	// updatesBefore is the number of stored updates when replacedAtGet
+	// replaced the object.
+	updatesBefore int
 }
 
 func (s *storedObject) client() *test.MockClient {
@@ -400,6 +403,7 @@ func anotherObject() *fake.Managed {
 func replacedAtGet(srv *storedObject, n int) {
 	srv.beforeGet = func(got int, _ *fake.Managed) {
 		if got == n {
+			srv.updatesBefore = len(srv.updates)
 			srv.obj = anotherObject()
 		}
 	}
@@ -409,8 +413,13 @@ func replacedAtGet(srv *storedObject, n int) {
 // still the new one, untouched.
 func requireNothingWrittenOntoTheNewObject(t *testing.T, srv *storedObject) {
 	t.Helper()
-	if len(srv.updates) != 0 {
-		t.Errorf("%d updates reached the API server, want none", len(srv.updates))
+	if n := len(srv.updates) - srv.updatesBefore; n != 0 {
+		t.Errorf("%d updates reached the API server after the replacement, want none", n)
+	}
+	for i, u := range srv.updates[:srv.updatesBefore] {
+		if u.GetUID() != "uid-old" {
+			t.Errorf("update %d before the replacement went to UID %q, want uid-old", i, u.GetUID())
+		}
 	}
 	if diff := cmp.Diff(anotherObject().GetAnnotations(), srv.annotations()); diff != "" {
 		t.Errorf("the new object's annotations: -want, +got:\n%s", diff)

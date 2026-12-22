@@ -588,38 +588,45 @@ func TestCredentialUseRereadsAfterAWebhookChangedTheRecordWrite(t *testing.T) {
 // like a NotFound there. It doesn't connect, nothing is written onto the new
 // object, and it returns no error and no requeue.
 func TestCredentialUseRereadOfAReplacedObjectEndsThePass(t *testing.T) {
-	old := newWidget("w", nil)
-	old.UID = "uid-old"
-	w := newCUWorld(t, old)
-	r := w.reconciler(nil, &widgetProvider{ops: w.srv.ops, exists: func(*Widget) bool { return false }}, secretRef("creds"),
-		WithAPIReader(readerFn(func(ctx context.Context, key client.ObjectKey, obj client.Object) error {
-			return w.srv.raw.Get(ctx, key, obj)
-		})))
+	w := newCUWorld(t, newWidget("w", nil))
+	var reads atomic.Int64
+	// The first live read, after Acquire has returned, finds another object of
+	// the name: the old one was deleted and a new one created.
+	apiReader := readerFn(func(ctx context.Context, key client.ObjectKey, obj client.Object) error {
+		if reads.Add(1) == 1 {
+			cur := &Widget{}
+			if err := w.srv.raw.Get(ctx, key, cur); err != nil {
+				t.Error(err)
+			}
+			cur.Finalizers = nil
+			if err := w.srv.raw.Update(ctx, cur); err != nil {
+				t.Error(err)
+			}
+			if err := w.srv.raw.Delete(ctx, cur); err != nil {
+				t.Error(err)
+			}
+			fresh := newWidget(key.Name, nil)
+			fresh.UID = "uid-new"
+			if err := w.srv.raw.Create(ctx, fresh); err != nil {
+				t.Error(err)
+			}
+		}
+		return w.srv.raw.Get(ctx, key, obj)
+	})
+	r := w.reconciler(nil, &widgetProvider{ops: w.srv.ops, exists: func(*Widget) bool { return false }}, secretRef("creds"), WithAPIReader(apiReader))
 	startSource(t, r)
-	replaced := false
+	// A webhook changes the labels at the record write, so Acquire says Reread.
 	w.afterMDPatch = func(gvr schema.GroupVersionResource, ns, name string) {
-		if gvr != cuWidgetGVR || replaced {
+		if gvr != cuWidgetGVR {
 			return
 		}
-		replaced = true
-		ctx := context.Background()
 		cur := &Widget{}
-		if err := w.srv.raw.Get(ctx, client.ObjectKey{Namespace: ns, Name: name}, cur); err != nil {
+		if err := w.srv.raw.Get(context.Background(), client.ObjectKey{Namespace: ns, Name: name}, cur); err != nil {
 			t.Error(err)
 			return
 		}
-		cur.Finalizers = nil
-		if err := w.srv.raw.Update(ctx, cur); err != nil {
-			t.Error(err)
-			return
-		}
-		if err := w.srv.raw.Delete(ctx, cur); err != nil {
-			t.Error(err)
-			return
-		}
-		fresh := newWidget(name, nil)
-		fresh.UID = "uid-new"
-		if err := w.srv.raw.Create(ctx, fresh); err != nil {
+		cur.Labels = map[string]string{"webhook": "was-here"}
+		if err := w.srv.raw.Update(context.Background(), cur); err != nil {
 			t.Error(err)
 		}
 	}
@@ -628,15 +635,15 @@ func TestCredentialUseRereadOfAReplacedObjectEndsThePass(t *testing.T) {
 	if err != nil || res != (reconcile.Result{}) {
 		t.Fatalf("Reconcile = %+v, %v; want an empty result and no error", res, err)
 	}
-	if !replaced {
-		t.Fatal("the record write didn't happen, so nothing was replaced")
+	if reads.Load() != 1 {
+		t.Fatalf("live reads = %d, want 1: the pass didn't re-read", reads.Load())
 	}
 	if ops := w.srv.ops.list(); slices.Contains(ops, "connect") || slices.Contains(ops, "status") {
 		t.Errorf("the pass went on after the object was replaced: %v", ops)
 	}
 	got := w.srv.widget("w")
-	if got.UID != "uid-new" || len(got.Annotations) != 0 || len(got.Finalizers) != 0 {
-		t.Errorf("the new object = UID %q, annotations %v, finalizers %v; want it untouched", got.UID, got.Annotations, got.Finalizers)
+	if got.UID != "uid-new" || len(got.Annotations) != 0 || len(got.Finalizers) != 0 || len(got.Labels) != 0 {
+		t.Errorf("the new object = UID %q, labels %v, annotations %v, finalizers %v; want it untouched", got.UID, got.Labels, got.Annotations, got.Finalizers)
 	}
 }
 
