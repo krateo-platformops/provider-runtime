@@ -2,13 +2,16 @@ package reconciler
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -378,4 +381,212 @@ func TestUpdateCriticalAnnotationsNeverWritesBackAnEarlierRead(t *testing.T) {
 	if got[meta.AnnotationKeyExternalCreateFailed] != now {
 		t.Errorf("krateo.io/external-create-failed = %q, want the caller's %q", got[meta.AnnotationKeyExternalCreateFailed], now)
 	}
+}
+
+// anotherObject is a different object of the same name as stored: it was
+// created after stored was deleted, so it has another UID and none of
+// stored's annotations.
+func anotherObject() *fake.Managed {
+	o := &fake.Managed{}
+	o.SetName("cool")
+	o.SetUID("uid-new")
+	o.SetAnnotations(map[string]string{keyOther: "belongs-to-the-new-object"})
+	return o
+}
+
+// replacedAtGet makes the object stored at the nth Get another object of the
+// same name, as when the old one was deleted and a new one created between the
+// pass's read and the critical write.
+func replacedAtGet(srv *storedObject, n int) {
+	srv.beforeGet = func(got int, _ *fake.Managed) {
+		if got == n {
+			srv.obj = anotherObject()
+		}
+	}
+}
+
+// requireNothingWrittenOntoTheNewObject fails unless the object stored is
+// still the new one, untouched.
+func requireNothingWrittenOntoTheNewObject(t *testing.T, srv *storedObject) {
+	t.Helper()
+	if len(srv.updates) != 0 {
+		t.Errorf("%d updates reached the API server, want none", len(srv.updates))
+	}
+	if diff := cmp.Diff(anotherObject().GetAnnotations(), srv.annotations()); diff != "" {
+		t.Errorf("the new object's annotations: -want, +got:\n%s", diff)
+	}
+}
+
+func requireReplacedError(t *testing.T, err error) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), errObjectReplaced) {
+		t.Fatalf("error = %v, want one saying %q", err, errObjectReplaced)
+	}
+}
+
+// The updater run against a replaced object writes nothing, returns its own
+// error without retrying it, and leaves the caller's object as it was, not
+// the other object.
+func TestUpdateCriticalAnnotationsRefusesAReplacedObject(t *testing.T) {
+	stored := &fake.Managed{}
+	stored.SetName("cool")
+	stored.SetUID("uid-old")
+	srv := &storedObject{obj: stored}
+	replacedAtGet(srv, 1)
+
+	inMemory := &fake.Managed{}
+	inMemory.SetName("cool")
+	inMemory.SetUID("uid-old")
+	inMemory.SetAnnotations(map[string]string{meta.AnnotationKeyExternalName: "ext-old"})
+	want := inMemory.DeepCopyObject().(*fake.Managed)
+
+	err := NewRetryingCriticalAnnotationUpdater(srv.client()).UpdateCriticalAnnotations(context.Background(), inMemory)
+	requireReplacedError(t, err)
+	if !strings.Contains(err.Error(), errUpdateCriticalAnnotations) {
+		t.Errorf("error = %v, want it wrapped with %q", err, errUpdateCriticalAnnotations)
+	}
+	if srv.gets != 1 {
+		t.Errorf("gets = %d, want 1: the error must not be retried", srv.gets)
+	}
+	requireNothingWrittenOntoTheNewObject(t, srv)
+	if diff := cmp.Diff(want, inMemory); diff != "" {
+		t.Errorf("the caller's object: -want, +got:\n%s", diff)
+	}
+}
+
+// The same with an unstructured object.
+func TestUpdateCriticalAnnotationsRefusesAReplacedUnstructuredObject(t *testing.T) {
+	newObj := &unstructured.Unstructured{}
+	newObj.SetAPIVersion("example.org/v1")
+	newObj.SetKind("Thing")
+	newObj.SetName("cool")
+	newObj.SetUID("uid-new")
+	var updates int
+	c := test.NewMockClient()
+	c.MockGet = func(_ context.Context, _ client.ObjectKey, obj client.Object) error {
+		newObj.DeepCopyInto(obj.(*unstructured.Unstructured))
+		return nil
+	}
+	c.MockUpdate = func(context.Context, client.Object, ...client.UpdateOption) error { updates++; return nil }
+
+	o := &unstructured.Unstructured{}
+	o.SetAPIVersion("example.org/v1")
+	o.SetKind("Thing")
+	o.SetName("cool")
+	o.SetUID("uid-old")
+	o.SetAnnotations(map[string]string{meta.AnnotationKeyExternalName: "ext-old"})
+
+	requireReplacedError(t, NewRetryingCriticalAnnotationUpdater(c).UpdateCriticalAnnotations(context.Background(), o))
+	if updates != 0 {
+		t.Errorf("%d updates, want none", updates)
+	}
+	if o.GetUID() != "uid-old" || o.GetAnnotations()[meta.AnnotationKeyExternalName] != "ext-old" {
+		t.Errorf("the caller's object became %v", o.Object)
+	}
+
+	// The same object, read again, still resets the caller's object and is
+	// written.
+	newObj.SetUID("uid-old")
+	newObj.SetLabels(map[string]string{"from": "server"})
+	if err := NewRetryingCriticalAnnotationUpdater(c).UpdateCriticalAnnotations(context.Background(), o); err != nil {
+		t.Fatalf("UpdateCriticalAnnotations: %v", err)
+	}
+	if updates != 1 || o.GetLabels()["from"] != "server" || o.GetAnnotations()[meta.AnnotationKeyExternalName] != "ext-old" {
+		t.Errorf("updates = %d, object = %v; want one update of the server's copy with the runtime's key", updates, o.Object)
+	}
+}
+
+// An empty UID, on either side, is not compared: the write is as it was.
+func TestUpdateCriticalAnnotationsEmptyUIDBehavesAsBefore(t *testing.T) {
+	for name, uids := range map[string][2]string{
+		"in memory": {"", "uid-stored"},
+		"stored":    {"uid-mem", ""},
+		"both":      {"", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stored := &fake.Managed{}
+			stored.SetName("cool")
+			stored.SetUID(types.UID(uids[1]))
+			srv := &storedObject{obj: stored}
+			inMemory := &fake.Managed{}
+			inMemory.SetName("cool")
+			inMemory.SetUID(types.UID(uids[0]))
+			inMemory.SetAnnotations(map[string]string{meta.AnnotationKeyExternalName: "ext-1"})
+
+			if err := NewRetryingCriticalAnnotationUpdater(srv.client()).UpdateCriticalAnnotations(context.Background(), inMemory); err != nil {
+				t.Fatalf("UpdateCriticalAnnotations: %v", err)
+			}
+			if srv.annotations()[meta.AnnotationKeyExternalName] != "ext-1" {
+				t.Errorf("stored annotations = %v, want external-name written", srv.annotations())
+			}
+			if inMemory.GetUID() != types.UID(uids[1]) {
+				t.Errorf("the caller's UID = %q, want the API server's %q", inMemory.GetUID(), uids[1])
+			}
+		})
+	}
+}
+
+// Create succeeded, the object replaced before the critical write: nothing of
+// the old object's reaches the new one, and the pass ends with the error.
+func TestCriticalWriteAfterCreateNeverWritesOntoAReplacedObject(t *testing.T) {
+	stored := &fake.Managed{}
+	stored.SetName("cool")
+	stored.SetUID("uid-old")
+	srv := &storedObject{obj: stored}
+	replacedAtGet(srv, 2)
+
+	_, err := reconcileStored(srv, &ExternalClientFns{
+		ObserveFn: func(_ context.Context, _ resource.Managed) (ExternalObservation, error) {
+			return ExternalObservation{ResourceExists: false}, nil
+		},
+		CreateFn: func(_ context.Context, mg resource.Managed) error {
+			meta.SetExternalName(mg, "ext-old")
+			return nil
+		},
+	})
+	requireReplacedError(t, err)
+	requireNothingWrittenOntoTheNewObject(t, srv)
+}
+
+// Create failed, the object replaced before the critical write: the old
+// object's create-failed marker doesn't reach the new one, and the pass still
+// returns the create error.
+func TestCriticalWriteAfterFailedCreateNeverWritesOntoAReplacedObject(t *testing.T) {
+	stored := &fake.Managed{}
+	stored.SetName("cool")
+	stored.SetUID("uid-old")
+	srv := &storedObject{obj: stored}
+	replacedAtGet(srv, 2)
+
+	errBoom := errors.New("boom")
+	_, err := reconcileStored(srv, &ExternalClientFns{
+		ObserveFn: func(_ context.Context, _ resource.Managed) (ExternalObservation, error) {
+			return ExternalObservation{ResourceExists: false}, nil
+		},
+		CreateFn: func(_ context.Context, _ resource.Managed) error { return errBoom },
+	})
+	if diff := cmp.Diff(errors.Wrap(errBoom, errReconcileCreate), err, test.EquateErrors()); diff != "" {
+		t.Errorf("Reconcile error: -want, +got:\n%s", diff)
+	}
+	requireNothingWrittenOntoTheNewObject(t, srv)
+}
+
+// The unresolved create handshake resolved, the object replaced before the
+// critical write: create-succeeded isn't written onto the new object.
+func TestCriticalWriteOnHandshakeAdoptionNeverWritesOntoAReplacedObject(t *testing.T) {
+	stored := &fake.Managed{}
+	stored.SetName("cool")
+	stored.SetUID("uid-old")
+	meta.SetExternalCreatePending(stored, time.Now().Add(-time.Minute))
+	srv := &storedObject{obj: stored}
+	replacedAtGet(srv, 2)
+
+	_, err := reconcileStored(srv, &ExternalClientFns{
+		ObserveFn: func(_ context.Context, mg resource.Managed) (ExternalObservation, error) {
+			mg.SetConditions(prv1.Available())
+			return ExternalObservation{ResourceExists: true, ResourceUpToDate: true}, nil
+		},
+	})
+	requireReplacedError(t, err)
+	requireNothingWrittenOntoTheNewObject(t, srv)
 }
