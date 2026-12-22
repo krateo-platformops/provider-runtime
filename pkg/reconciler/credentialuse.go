@@ -911,6 +911,10 @@ func (r *Reconciler) acquireCredentials(ctx, externalCtx context.Context, log lo
 			log.Debug("Cannot read the managed resource again after the credential-use record write", "error", err)
 			return managed, externalCtx, reconcile.Result{}, true, pkgerrors.Wrap(err, errGetManaged)
 		}
+		if uid, got := managed.GetUID(), fresh.GetUID(); uid != "" && got != "" && got != uid {
+			// Another object has the name now: this pass's object is gone, and the new one has its own event.
+			return managed, externalCtx, reconcile.Result{}, true, nil
+		}
 		managed = fresh
 		cup.reread = fresh
 	}

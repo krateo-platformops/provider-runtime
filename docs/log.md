@@ -19,6 +19,10 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   the error says so (not retried). An empty UID on either side behaves as
   before. Only reachable if a finalizer is removed by hand while `Create` runs
   and a new object takes the name.
+- **The credential-use re-read after the record write does the same.** If the
+  object read again has a different, non-empty UID, the pass ends as it does on
+  a NotFound there (no Connect, no write, no error, no requeue); the new object
+  has its own event.
 - **#211: both selectors now declare `Name` and `Namespace` themselves
   instead of embedding `Reference`.** Forms built from a CRD show a field's
   description as its help text, and the embedded `Reference` could only say

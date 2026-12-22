@@ -584,6 +584,62 @@ func TestCredentialUseRereadsAfterAWebhookChangedTheRecordWrite(t *testing.T) {
 	}
 }
 
+// The object replaced between the record write and the re-read: the pass ends
+// like a NotFound there. It doesn't connect, nothing is written onto the new
+// object, and it returns no error and no requeue.
+func TestCredentialUseRereadOfAReplacedObjectEndsThePass(t *testing.T) {
+	old := newWidget("w", nil)
+	old.UID = "uid-old"
+	w := newCUWorld(t, old)
+	r := w.reconciler(nil, &widgetProvider{ops: w.srv.ops, exists: func(*Widget) bool { return false }}, secretRef("creds"),
+		WithAPIReader(readerFn(func(ctx context.Context, key client.ObjectKey, obj client.Object) error {
+			return w.srv.raw.Get(ctx, key, obj)
+		})))
+	startSource(t, r)
+	replaced := false
+	w.afterMDPatch = func(gvr schema.GroupVersionResource, ns, name string) {
+		if gvr != cuWidgetGVR || replaced {
+			return
+		}
+		replaced = true
+		ctx := context.Background()
+		cur := &Widget{}
+		if err := w.srv.raw.Get(ctx, client.ObjectKey{Namespace: ns, Name: name}, cur); err != nil {
+			t.Error(err)
+			return
+		}
+		cur.Finalizers = nil
+		if err := w.srv.raw.Update(ctx, cur); err != nil {
+			t.Error(err)
+			return
+		}
+		if err := w.srv.raw.Delete(ctx, cur); err != nil {
+			t.Error(err)
+			return
+		}
+		fresh := newWidget(name, nil)
+		fresh.UID = "uid-new"
+		if err := w.srv.raw.Create(ctx, fresh); err != nil {
+			t.Error(err)
+		}
+	}
+	w.srv.ops.reset()
+	res, err := r.Reconcile(context.Background(), reqFor("w"))
+	if err != nil || res != (reconcile.Result{}) {
+		t.Fatalf("Reconcile = %+v, %v; want an empty result and no error", res, err)
+	}
+	if !replaced {
+		t.Fatal("the record write didn't happen, so nothing was replaced")
+	}
+	if ops := w.srv.ops.list(); slices.Contains(ops, "connect") || slices.Contains(ops, "status") {
+		t.Errorf("the pass went on after the object was replaced: %v", ops)
+	}
+	got := w.srv.widget("w")
+	if got.UID != "uid-new" || len(got.Annotations) != 0 || len(got.Finalizers) != 0 {
+		t.Errorf("the new object = UID %q, annotations %v, finalizers %v; want it untouched", got.UID, got.Annotations, got.Finalizers)
+	}
+}
+
 type readerFn func(ctx context.Context, key client.ObjectKey, obj client.Object) error
 
 func (f readerFn) Get(ctx context.Context, key client.ObjectKey, obj client.Object, _ ...client.GetOption) error {
