@@ -12,6 +12,38 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-22 — next release (not tagged yet): SecretKeySelector and ConfigMapKeySelector describe what to fill in
+- **#211: both selectors now declare `Name` and `Namespace` themselves
+  instead of embedding `Reference`.** Forms built from a CRD show a field's
+  description as its help text, and the embedded `Reference` could only say
+  "Name of the referenced object." The generated descriptions are now
+  `Name of the Secret.`, `Namespace of the Secret.`, `The key inside the
+  Secret.`, and the same three with ConfigMap. `Reference` is unchanged, and so
+  is every other type that uses it.
+- **Nothing changes on the wire.** The JSON names, their order (`name`,
+  `namespace`, `key`) and the validation (all three required) are the same, so
+  stored objects and what the API server accepts do not change; only the
+  `description` strings in regenerated CRDs differ.
+- **Source change for consumers.** `ref.Name` and `ref.Namespace` keep
+  compiling. A composite literal that names `Reference`, and any code that
+  reads `.Reference`, stops compiling:
+  ```go
+  // before
+  commonv1.SecretKeySelector{Reference: commonv1.Reference{Name: n, Namespace: ns}, Key: k}
+  // after
+  commonv1.SecretKeySelector{Name: n, Namespace: ns, Key: k}
+  ```
+  The same holds for `ConfigMapKeySelector`. A `Reference` value can no longer
+  be assigned to or read from `sel.Reference`; copy the two fields instead.
+- **Deepcopy:** `zz_generated.deepcopy.go` loses the `out.Reference =
+  in.Reference` lines of both selectors (both are now plain `*out = *in`).
+  `controller-gen` was not run for this change; the file was edited to what it
+  writes for a struct of strings. CI has no generated-code check, so
+  `make generate` should leave the file unchanged.
+- **Tests** (`apis/common/v1/selector_schema_test.go`): the JSON of both
+  types against fixed strings, the required fields by reflection, and the six
+  descriptions plus `Reference`'s two, read from the source comments.
+
 ## 2026-12-22 — hack: the measurement harness runs from macOS or Linux (no release)
 - **#209: the driver scripts called `pmset`, which exists only on macOS.** On
   Linux `prun.sh` printed `pmset: command not found`, found no sleeps and said

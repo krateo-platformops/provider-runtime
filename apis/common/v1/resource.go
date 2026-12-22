@@ -30,16 +30,24 @@ type EnvSelector struct {
 
 // A SecretKeySelector is a reference to a secret key in an arbitrary namespace.
 type SecretKeySelector struct {
-	Reference `json:",inline"`
+	// Name of the Secret.
+	Name string `json:"name"`
 
-	// The key to select.
+	// Namespace of the Secret.
+	Namespace string `json:"namespace"`
+
+	// The key inside the Secret.
 	Key string `json:"key"`
 }
 
 // A ConfigMapKeySelector is a reference to a configmap key in an arbitrary namespace.
 type ConfigMapKeySelector struct {
-	Reference `json:",inline"`
+	// Name of the ConfigMap.
+	Name string `json:"name"`
 
-	// The key to select.
+	// Namespace of the ConfigMap.
+	Namespace string `json:"namespace"`
+
+	// The key inside the ConfigMap.
 	Key string `json:"key"`
 }

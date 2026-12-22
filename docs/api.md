@@ -46,6 +46,7 @@ types, by package:
 - `ConditionedStatus` does not carry `observedGeneration`: it is the kind's own status field, recorded through `resource.GenerationObserver` (since v1.30.0, see below and [configuration](./configuration.md#opt-in-to-statusobservedgeneration)).
 - `ReasonReconcileDeferred` (`"ReconcileDeferred"`) is a consumer contract shared with unstructured-runtime's `condition.ReasonReconcileDeferred`; a test pins the literal.
 - Selector types CRDs embed: `Reference`, `EnvSelector`, `SecretKeySelector`, `ConfigMapKeySelector`, `CredentialSelectors`.
+  `SecretKeySelector` and `ConfigMapKeySelector` declare their own `Name`, `Namespace` and `Key` (they don't embed `Reference`), so their generated descriptions name the Secret or ConfigMap.
 
 ## `pkg/resource`
 
