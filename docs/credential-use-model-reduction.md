@@ -1276,9 +1276,9 @@ The CI plan alone, beside the step's exhaustive searches, ran past 90m too
   leg (the largest is 1,951,942 schedules), and AcquireAgainstRelease
   stateful against reduced only (its stateless leg is 460 to 900 million).
   CI runs it in its own job, `model-differential`, on its own runner, in
-  parallel with the build job (the user's decision). It is the one
+  parallel with the other jobs, the `model` job among them (the user's decision). It is the one
   comparison of rule R against no R that CI finishes.
-- With none of them, it skips: the build job's model step, and a local
+- With none of them, it skips: the `model` job, and a local
   `-run '^TestModel'`, don't start it.
 - With another CREDENTIALUSE_MODEL_DIFF_* variable set and no plan, it
   fails: a run whose plan is missing or misspelled must not skip and exit 0

@@ -12,6 +12,22 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-22 — ci: the credentialuse tests run as shards (no release)
+- **#207: the tests of `pkg/credentialuse` run as 4 shards in CI.** One run of
+  the package took 1400 to 1600 s against the 1800 s limit of `-timeout 30m`:
+  669 top-level tests, only 7 with `t.Parallel`, one shared API server. Each
+  shard is a job of its own with its own runner and API server. No test is
+  changed or skipped.
+- **`hack/test-shard.sh`** deals the names from `go test -list` out
+  round-robin and runs one shard. It fails if the list is empty, if the tests
+  that ran are not the ones the shard was given, or if `go test` fails.
+  `--check` proves that the shards together are exactly the list; CI runs it.
+  `make test-shard PKG=… SHARD=… SHARDS=…` runs one locally.
+- **Jobs.** `build` keeps every other package and the 1.36 premise tests.
+  The exhaustive model search moved to its own job, `model`. A last job,
+  `tests`, fails unless every test and lint job succeeded: one stable name
+  for "all tests passed".
+
 ## 2026-12-21 — hack: VM test scripts leave the machine up and mark completion (no release)
 - **The five scripts in `hack/credentialuse-model-vm/` no longer power the VM
   off.** A stopped VM can still be billed or may not be restartable by the tool
