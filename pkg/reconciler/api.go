@@ -2,6 +2,7 @@ package reconciler
 
 import (
 	"context"
+	"reflect"
 
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
@@ -19,6 +20,8 @@ const (
 	errUpdateManagedStatus       = "cannot update managed resource status"
 	errResolveReferences         = "cannot resolve references"
 	errUpdateCriticalAnnotations = "cannot update critical annotations"
+	errCopyObject                = "cannot copy the object read again into the supplied one"
+	errObjectReplaced            = "the object was replaced by another of the same name while the critical annotations were written; nothing was written"
 )
 
 // criticalAnnotationKeys are the annotations the runtime itself owns on a
@@ -60,19 +63,46 @@ func NewRetryingCriticalAnnotationUpdater(c client.Client) *RetryingCriticalAnno
 // persisted here. Any pending changes to the supplied Object's spec, status,
 // or other metadata are reset to their current state according to the API
 // server.
+//
+// It never writes onto another object of the same name. If the object read
+// again has a different UID from the one supplied (both non-empty), it writes
+// nothing, leaves the supplied Object as it was, and returns an error; that
+// error is not retried. An empty UID on either side is not compared.
 func (u *RetryingCriticalAnnotationUpdater) UpdateCriticalAnnotations(ctx context.Context, o client.Object) error {
 	// Captured once, before the loop, so a runtime key the caller didn't carry is
 	// never written back from an earlier attempt's read.
 	a := criticalAnnotations(o)
+	uid := o.GetUID()
 	err := retry.OnError(retry.DefaultRetry, resource.IsAPIError, func() error {
 		nn := types.NamespacedName{Name: o.GetName(), Namespace: o.GetNamespace()}
-		if err := u.client.Get(ctx, nn, o); err != nil {
+		// Read into a copy, so an object that isn't the caller's never lands in o.
+		fresh, ok := o.DeepCopyObject().(client.Object)
+		if !ok {
+			return errors.New(errCopyObject)
+		}
+		if err := u.client.Get(ctx, nn, fresh); err != nil {
+			return err
+		}
+		if got := fresh.GetUID(); uid != "" && got != "" && got != uid {
+			return errors.Errorf("%s: %s was %s, now %s", errObjectReplaced, nn, uid, got)
+		}
+		if err := assign(o, fresh); err != nil {
 			return err
 		}
 		meta.AddAnnotations(o, a)
 		return u.client.Update(ctx, o)
 	})
 	return errors.Wrap(err, errUpdateCriticalAnnotations)
+}
+
+// assign makes the object dst points to equal src, which has dst's type.
+func assign(dst, src client.Object) error {
+	d, s := reflect.ValueOf(dst), reflect.ValueOf(src)
+	if d.Kind() != reflect.Pointer || d.IsNil() || d.Type() != s.Type() {
+		return errors.New(errCopyObject)
+	}
+	d.Elem().Set(s.Elem())
+	return nil
 }
 
 // criticalAnnotations returns the runtime's own annotations o carries.

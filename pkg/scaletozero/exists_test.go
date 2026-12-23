@@ -270,8 +270,11 @@ func TestExistsNoMatchIsAnError(t *testing.T) {
 	}
 }
 
-// A CRD deleted after the client mapped it fails the LIST: an error, never
-// false. The kind is the test's own, so that it runs again under -count.
+// A CRD deleted after the client mapped it ends in an error from the LIST,
+// never in (true, nil). For a moment after the delete the API server's handler
+// may still answer the LIST with an empty 200, and then (false, nil) is true: the
+// kind has no objects. So the test waits for the error and fails at once on
+// (true, nil). The kind is the test's own, so that it runs again under -count.
 func TestExistsDeletedCRDIsAnError(t *testing.T) {
 	requireAPIServer(t)
 	gadget := newKind(t, "Gadget")
@@ -294,10 +297,13 @@ func TestExistsDeletedCRDIsAnError(t *testing.T) {
 		return apierrors.IsNotFound(k8s.Get(context.Background(), client.ObjectKeyFromObject(crd), &apiextensionsv1.CustomResourceDefinition{}))
 	})
 
-	ok, err := Exists(context.Background(), c, gadget, labels.Everything())
-	if err == nil {
-		t.Fatalf("Exists after the CRD was deleted = (%v, nil), want an error", ok)
-	}
+	eventually(t, "Exists on the deleted "+gadget.Kind+" CRD to return an error", func() bool {
+		ok, err := Exists(context.Background(), c, gadget, labels.Everything())
+		if err == nil && ok {
+			t.Fatalf("Exists after the CRD was deleted = (true, nil), want an error")
+		}
+		return err != nil
+	})
 }
 
 // A cache-backed reader can't paginate: it truncates at the limit and hands

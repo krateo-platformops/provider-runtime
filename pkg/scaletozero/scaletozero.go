@@ -216,7 +216,9 @@ type Result struct {
 
 // Exists reports whether at least one instance of gvk matching sel exists, in
 // any namespace, terminating ones included. It stops at the first match. A
-// failed LIST, an unserved version or a missing CRD is an error, never false.
+// failed LIST, an unserved version or a missing CRD is an error, never false;
+// for a moment after a CRD's delete the API server may still answer the LIST
+// with an empty 200, and then the Kind has no objects.
 //
 // It lists metadata-only, one item per page. With a label selector the API
 // server may return a page with fewer items than the limit, even none, and

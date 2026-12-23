@@ -584,6 +584,69 @@ func TestCredentialUseRereadsAfterAWebhookChangedTheRecordWrite(t *testing.T) {
 	}
 }
 
+// The object replaced between the record write and the re-read: the pass ends
+// like a NotFound there. It doesn't connect, nothing is written onto the new
+// object, and it returns no error and no requeue.
+func TestCredentialUseRereadOfAReplacedObjectEndsThePass(t *testing.T) {
+	w := newCUWorld(t, newWidget("w", nil))
+	var reads atomic.Int64
+	// The first live read, after Acquire has returned, finds another object of
+	// the name: the old one was deleted and a new one created.
+	apiReader := readerFn(func(ctx context.Context, key client.ObjectKey, obj client.Object) error {
+		if reads.Add(1) == 1 {
+			cur := &Widget{}
+			if err := w.srv.raw.Get(ctx, key, cur); err != nil {
+				t.Error(err)
+			}
+			cur.Finalizers = nil
+			if err := w.srv.raw.Update(ctx, cur); err != nil {
+				t.Error(err)
+			}
+			if err := w.srv.raw.Delete(ctx, cur); err != nil {
+				t.Error(err)
+			}
+			fresh := newWidget(key.Name, nil)
+			fresh.UID = "uid-new"
+			if err := w.srv.raw.Create(ctx, fresh); err != nil {
+				t.Error(err)
+			}
+		}
+		return w.srv.raw.Get(ctx, key, obj)
+	})
+	r := w.reconciler(nil, &widgetProvider{ops: w.srv.ops, exists: func(*Widget) bool { return false }}, secretRef("creds"), WithAPIReader(apiReader))
+	startSource(t, r)
+	// A webhook changes the labels at the record write, so Acquire says Reread.
+	w.afterMDPatch = func(gvr schema.GroupVersionResource, ns, name string) {
+		if gvr != cuWidgetGVR {
+			return
+		}
+		cur := &Widget{}
+		if err := w.srv.raw.Get(context.Background(), client.ObjectKey{Namespace: ns, Name: name}, cur); err != nil {
+			t.Error(err)
+			return
+		}
+		cur.Labels = map[string]string{"webhook": "was-here"}
+		if err := w.srv.raw.Update(context.Background(), cur); err != nil {
+			t.Error(err)
+		}
+	}
+	w.srv.ops.reset()
+	res, err := r.Reconcile(context.Background(), reqFor("w"))
+	if err != nil || res != (reconcile.Result{}) {
+		t.Fatalf("Reconcile = %+v, %v; want an empty result and no error", res, err)
+	}
+	if reads.Load() != 1 {
+		t.Fatalf("live reads = %d, want 1: the pass didn't re-read", reads.Load())
+	}
+	if ops := w.srv.ops.list(); slices.Contains(ops, "connect") || slices.Contains(ops, "status") {
+		t.Errorf("the pass went on after the object was replaced: %v", ops)
+	}
+	got := w.srv.widget("w")
+	if got.UID != "uid-new" || len(got.Annotations) != 0 || len(got.Finalizers) != 0 || len(got.Labels) != 0 {
+		t.Errorf("the new object = UID %q, labels %v, annotations %v, finalizers %v; want it untouched", got.UID, got.Labels, got.Annotations, got.Finalizers)
+	}
+}
+
 type readerFn func(ctx context.Context, key client.ObjectKey, obj client.Object) error
 
 func (f readerFn) Get(ctx context.Context, key client.ObjectKey, obj client.Object, _ ...client.GetOption) error {
