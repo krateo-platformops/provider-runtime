@@ -12,7 +12,7 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
-## 2026-12-22 — next release (not tagged yet): SecretKeySelector and ConfigMapKeySelector describe what to fill in
+## 2026-12-23 — v1.35.0: SecretKeySelector and ConfigMapKeySelector describe what to fill in; critical annotations stay on their own object
 - **#215: how to have an object reconciled again at a given time** is
   documented: `WithPollIntervalHook`, with an example and what to watch.
   Nothing in the code changed but the option's comment.
