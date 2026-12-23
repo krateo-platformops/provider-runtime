@@ -12,10 +12,12 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
-## 2026-12-22 — next release (not tagged yet): SecretKeySelector and ConfigMapKeySelector describe what to fill in
+## 2026-12-24 — v1.35.0: SecretKeySelector and ConfigMapKeySelector describe what to fill in; critical annotations stay on their own object
 - **#215: how to have an object reconciled again at a given time** is
   documented: `WithPollIntervalHook`, with an example and what to watch.
   Nothing in the code changed but the option's comment.
+- **`docs/configuration.md`** no longer calls the tracing settings
+  "unreleased": they shipped in v1.14.0.
 - **#213: `UpdateCriticalAnnotations` never writes onto another object of the
   same name.** If the object read again has a different, non-empty UID than the
   supplied one, nothing is written, the supplied object is left as it was, and

@@ -31,10 +31,10 @@ The library itself reads no environment variables. `telemetry.Setup` with
 | `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | Where the OTLP-HTTP metric exporter sends (default `https://localhost:4318`). |
 | `OTEL_EXPORTER_OTLP_HEADERS`, `_TIMEOUT`, `_COMPRESSION`, `_CERTIFICATE`, … | Standard exporter tuning, per the OTel spec. |
 | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | The exported resource attributes, via `resource.Default()`. |
-| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`, `OTEL_BSP_*`, `OTEL_SPAN_*_LIMIT` | Unreleased, with `Config.TracingEnabled`: the trace exporter, the sampler (default `parentbased_always_on`), the batcher and span limits, read by the SDK. |
-| `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, else `OTEL_EXPORTER_OTLP_PROTOCOL` | Unreleased: with tracing on, `Setup` fails unless the traces protocol is unset or `http/protobuf`. The signal-specific variable decides when it's set, as OTel specifies. Traces go over OTLP/HTTP only. |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`, `OTEL_BSP_*`, `OTEL_SPAN_*_LIMIT` | Since v1.14.0, with `Config.TracingEnabled`: the trace exporter, the sampler (default `parentbased_always_on`), the batcher and span limits, read by the SDK. |
+| `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, else `OTEL_EXPORTER_OTLP_PROTOCOL` | Since v1.14.0: with tracing on, `Setup` fails unless the traces protocol is unset or `http/protobuf`. The signal-specific variable decides when it's set, as OTel specifies. Traces go over OTLP/HTTP only. |
 
-`telemetry.ConfigFromEnv()` (unreleased) is the one place the library reads
+`telemetry.ConfigFromEnv()` (since v1.14.0) is the one place the library reads
 Krateo's own variables, and only when main calls it:
 
 | Variable | `Config` field | Default |
@@ -57,9 +57,9 @@ no effect.
 |---|---|---|
 | `Enabled` | `false` | When false, `Setup` returns a nil `Metrics` handle and a no-op shutdown — every `Metrics` method is nil-safe, so wiring it unconditionally is fine. |
 | `ServiceName` | empty | Sets `service.name` when the environment doesn't. See the order above. |
-| `TracingEnabled` | `false` | Unreleased: OTLP trace export, independent of `Enabled`. |
-| `ServiceVersion` | empty | Unreleased: `service.version`, when `OTEL_RESOURCE_ATTRIBUTES` doesn't set it. |
-| `DeploymentName` | empty | Unreleased: `k8s.deployment.name` and `service.instance.id`, each when `OTEL_RESOURCE_ATTRIBUTES` doesn't set it. |
+| `TracingEnabled` | `false` | Since v1.14.0: OTLP trace export, independent of `Enabled`. |
+| `ServiceVersion` | empty | Since v1.14.0: `service.version`, when `OTEL_RESOURCE_ATTRIBUTES` doesn't set it. |
+| `DeploymentName` | empty | Since v1.14.0: `k8s.deployment.name` and `service.instance.id`, each when `OTEL_RESOURCE_ATTRIBUTES` doesn't set it. |
 | `ExportInterval` | `30s` | Periodic-reader export interval for the OTLP metrics pipeline. |
 
 ## `controller.Options` (defaults from `DefaultOptions()`)
