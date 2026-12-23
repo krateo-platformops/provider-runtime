@@ -215,6 +215,36 @@ For Krateo, that's core-provider#310.
   events), `WithMetrics` (a `MetricsRecorder`, e.g. `*telemetry.Metrics`),
   `WithCriticalAnnotationUpdater`. See [configuration](./configuration.md)
   for every default.
+  - *Looking again at a given time.* An object whose status holds a deadline
+    can be reconciled at the deadline instead of at the next poll.
+    `WithPollIntervalHook(fn)` calls `fn(mg, pollInterval)` when a pass ends
+    without an error, and requeues the object after the duration it returns.
+    `mg` is the object as this pass's `Observe` or `Update` left it, its status
+    included. For a kind of your own, `Review`, with the time in
+    `status.nextDeadline`:
+
+    ```go
+    reconciler.WithPollIntervalHook(func(mg resource.Managed, poll time.Duration) time.Duration {
+        r, ok := mg.(*v1alpha1.Review)
+        if !ok || r.Status.NextDeadline == nil {
+            return poll
+        }
+        left := time.Until(r.Status.NextDeadline.Time)
+        if left <= 0 || left >= poll {
+            return poll
+        }
+        return left + time.Second // so the pass runs after the deadline, not just before it
+    })
+    ```
+
+    - Never return 0 or less: the object isn't polled again then, only when it
+      changes. So a deadline in the past returns the poll interval.
+    - Only the last hook passed counts, and `WithPollJitterHook` is one. If you
+      need both, add the jitter in your own function.
+    - The hook isn't called after an error, after a create, or when the rate
+      limiter defers the pass: those have waiting times of their own. So keep
+      comparing the deadline with the clock in `Observe`; a pass can come
+      earlier or later than the time you asked for.
   - *Acting on every pass that fails* (since v1.24.0).
     `WithReconcileErrorHook(fn)` calls `fn(ctx, mg, err)` once for each
     `Reconcile` that returns an error, the ones controller-runtime logs as
