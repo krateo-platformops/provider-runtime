@@ -754,6 +754,13 @@ func WithPollInterval(after time.Duration) ReconcilerOption {
 // delay before an up-to-date resource is reconciled again after a successful
 // reconcile. If this option is passed multiple times, only the latest hook
 // will be used.
+//
+// The hook gets the managed resource as the pass's Observe or Update left it,
+// its status included, so it can return the time left until a deadline the
+// status holds. A result of 0 or less means that the resource isn't polled: it
+// is reconciled again only when it changes. The hook isn't called for a pass
+// that returns an error, created the external resource, or was deferred by the
+// rate limiter.
 func WithPollIntervalHook(hook PollIntervalHook) ReconcilerOption {
 	return func(r *Reconciler) {
 		r.pollIntervalHook = hook
