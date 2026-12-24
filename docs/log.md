@@ -12,6 +12,18 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-24 — Go 1.26.12 and golang.org/x/net v0.64.0 (no release)
+- **Two published flaws in Go are closed**: GO-2026-7051 (IDNA processing in
+  `net/http` and `x/net/idna`) and GO-2026-7052 (`httputil.ReverseProxy` with
+  many trailers). Both cost CPU. The `toolchain` line moves from go1.26.10 to
+  go1.26.12, `golang.org/x/net` from v0.62.0 to v0.64.0, and the other
+  `golang.org/x` modules follow. The `go` line stays at 1.26.0.
+- **What it means for a program that uses this library.** The next release
+  brings `x/net` v0.64.0 with it. The standard library doesn't come from a
+  dependency: build with Go 1.26.12 or 1.27.5, or newer, and check the binary
+  with `go version -m`.
+- **It ships with the next release.** No tag is cut for it.
+
 ## 2026-12-24 — plumbing v1.149.0 (no release)
 - **The plumbing dependency moves from v1.134.0 to v1.149.0.** Of the packages
   this library imports only `conditions` changed, and there only the terminal
