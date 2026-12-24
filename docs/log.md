@@ -12,6 +12,17 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-24 — plumbing v1.149.0 (no release)
+- **The plumbing dependency moves from v1.134.0 to v1.149.0.** Of the packages
+  this library imports only `conditions` changed, and there only the terminal
+  table: `DispatchedButNotObserved` is no longer terminal (v1.135.0),
+  `ChartDigestNotEnforceable` (v1.136.0) and `CompositionCRDTooLarge`
+  (v1.141.0) are. provider-runtime writes none of the three.
+- **It changes no runtime behaviour.** No condition, event, requeue, log level
+  or API changes, and the Kubernetes and controller-runtime versions stay
+  where they are.
+- **It ships with the next release.** No tag is cut for it.
+
 ## 2026-12-24 — v1.35.0: SecretKeySelector and ConfigMapKeySelector describe what to fill in; critical annotations stay on their own object
 - **#215: how to have an object reconciled again at a given time** is
   documented: `WithPollIntervalHook`, with an example and what to watch.
