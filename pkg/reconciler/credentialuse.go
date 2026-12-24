@@ -950,7 +950,7 @@ func (r *Reconciler) removeFinalizer(ctx context.Context, mg resource.Managed) e
 	if !r.cu.active() || !r.cu.tracker.Forget(mg) || credentialuse.IsEstablished(mg, r.cu.owners) {
 		return r.managed.RemoveFinalizer(ctx, mg)
 	}
-	return pkgerrors.Wrap(resource.IgnoreNotFound(r.client.Update(ctx, mg)), errUpdateManaged)
+	return pkgerrors.Wrap(resource.IgnoreNotFound(r.update(ctx, mg)), errUpdateManaged)
 }
 
 // acquireAttributes are the credentialuse.acquire event's attributes for one

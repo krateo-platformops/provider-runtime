@@ -171,7 +171,7 @@ func statusRows() map[string]statusRow {
 			widget: func() *Widget { return initialized(newWidget("w", nil)) },
 			provider: func(s *traceServer) *widgetProvider {
 				s.faults.update = func(client.Object) error { return forbiddenErr() }
-				return &widgetProvider{ops: s.ops, lateInit: true}
+				return &widgetProvider{ops: s.ops, lateInit: true, observeHook: lateInitField}
 			},
 			pass: errUpdateManaged + ": " + forbiddenErr().Error(),
 		},

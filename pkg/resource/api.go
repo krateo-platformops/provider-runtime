@@ -3,6 +3,7 @@ package resource
 import (
 	"context"
 	"slices"
+	"sync"
 
 	"github.com/krateo-platformops/provider-runtime/pkg/errors"
 	"github.com/krateo-platformops/provider-runtime/pkg/meta"
@@ -15,9 +16,33 @@ const (
 )
 
 // An APIFinalizer adds and removes finalizers to and from a resource.
+//
+// Its writes go through UpdateKeepingUnknownFields: the finalizer list changes
+// and fields the Go type of the object doesn't know survive. The live read
+// that takes goes through the client unless the Reconciler gave a reader that
+// never goes through a cache (ReaderAware).
 type APIFinalizer struct {
 	client    client.Client
+	mu        sync.RWMutex
+	reader    client.Reader
 	finalizer string
+}
+
+var _ ReaderAware = (*APIFinalizer)(nil)
+
+// SetAPIReader implements ReaderAware: it sets the reader unless there is one.
+func (a *APIFinalizer) SetAPIReader(r client.Reader) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.reader == nil {
+		a.reader = r
+	}
+}
+
+func (a *APIFinalizer) read() client.Reader {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.reader
 }
 
 // NewNopFinalizer returns a Finalizer that does nothing.
@@ -48,7 +73,7 @@ func (a *APIFinalizer) AddFinalizer(ctx context.Context, obj Object) error {
 		return nil
 	}
 	meta.AddFinalizer(obj, a.finalizer)
-	return errors.Wrap(a.client.Update(ctx, obj), errUpdateObject)
+	return errors.Wrap(UpdateKeepingUnknownFields(ctx, a.client, a.read(), obj), errUpdateObject)
 }
 
 // RemoveFinalizer from the supplied Managed resource.
@@ -57,7 +82,7 @@ func (a *APIFinalizer) RemoveFinalizer(ctx context.Context, obj Object) error {
 		return nil
 	}
 	meta.RemoveFinalizer(obj, a.finalizer)
-	return errors.Wrap(IgnoreNotFound(a.client.Update(ctx, obj)), errUpdateObject)
+	return errors.Wrap(IgnoreNotFound(UpdateKeepingUnknownFields(ctx, a.client, a.read(), obj)), errUpdateObject)
 }
 
 // A MultiNameAPIFinalizer adds one finalizer name and accepts several. An
@@ -69,8 +94,12 @@ func (a *APIFinalizer) RemoveFinalizer(ctx context.Context, obj Object) error {
 // One made by NewMigratingAPIFinalizer also swaps: AddFinalizer, on an object
 // that isn't being deleted and carries a legacy name, replaces the legacy name
 // with the one it adds, in one write.
+//
+// Its writes go through UpdateKeepingUnknownFields, like APIFinalizer's.
 type MultiNameAPIFinalizer struct {
 	client client.Client
+	mu     sync.RWMutex
+	reader client.Reader
 	add    string
 	names  []string // add first, no duplicates
 	legacy []string // swapped for add on a live object; a subset of names
@@ -106,6 +135,22 @@ func NewMigratingAPIFinalizer(c client.Client, add string, legacy ...string) *Mu
 }
 
 var _ MultiNamedFinalizer = (*MultiNameAPIFinalizer)(nil)
+var _ ReaderAware = (*MultiNameAPIFinalizer)(nil)
+
+// SetAPIReader implements ReaderAware: it sets the reader unless there is one.
+func (a *MultiNameAPIFinalizer) SetAPIReader(r client.Reader) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.reader == nil {
+		a.reader = r
+	}
+}
+
+func (a *MultiNameAPIFinalizer) read() client.Reader {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.reader
+}
 
 // FinalizerName is the finalizer AddFinalizer adds.
 func (a *MultiNameAPIFinalizer) FinalizerName() string { return a.add }
@@ -134,7 +179,7 @@ func (a *MultiNameAPIFinalizer) AddFinalizer(ctx context.Context, obj Object) er
 		return nil
 	}
 	meta.AddFinalizer(obj, a.add)
-	return errors.Wrap(a.client.Update(ctx, obj), errUpdateObject)
+	return errors.Wrap(UpdateKeepingUnknownFields(ctx, a.client, a.read(), obj), errUpdateObject)
 }
 
 // update writes obj, which is the object as the pass has it, and takes only
@@ -151,9 +196,9 @@ func (a *MultiNameAPIFinalizer) AddFinalizer(ctx context.Context, obj Object) er
 func (a *MultiNameAPIFinalizer) update(ctx context.Context, obj Object) error {
 	cp, ok := obj.DeepCopyObject().(client.Object)
 	if !ok {
-		return a.client.Update(ctx, obj)
+		return UpdateKeepingUnknownFields(ctx, a.client, a.read(), obj)
 	}
-	if err := a.client.Update(ctx, cp); err != nil {
+	if err := UpdateKeepingUnknownFields(ctx, a.client, a.read(), cp); err != nil {
 		return err
 	}
 	obj.SetResourceVersion(cp.GetResourceVersion())
@@ -190,7 +235,7 @@ func (a *MultiNameAPIFinalizer) RemoveFinalizer(ctx context.Context, obj Object)
 	for _, n := range a.names {
 		meta.RemoveFinalizer(obj, n)
 	}
-	return errors.Wrap(IgnoreNotFound(a.client.Update(ctx, obj)), errUpdateObject)
+	return errors.Wrap(IgnoreNotFound(UpdateKeepingUnknownFields(ctx, a.client, a.read(), obj)), errUpdateObject)
 }
 
 // A FinalizerFns satisfy the Finalizer interface.

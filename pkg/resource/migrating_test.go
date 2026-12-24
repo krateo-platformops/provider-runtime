@@ -8,6 +8,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	clientfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -82,7 +83,14 @@ func TestMigratingSwapKeepsTheObjectThePassHolds(t *testing.T) {
 	c := interceptor.NewClient(raw, interceptor.Funcs{
 		Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
 			err := c.Update(ctx, obj, opts...)
-			obj.(*corev1.ConfigMap).Data = map[string]string{"from": "the server"}
+			// The write may reach a client wrapper as the typed object or, from
+			// UpdateKeepingUnknownFields, as an unstructured one.
+			switch o := obj.(type) {
+			case *corev1.ConfigMap:
+				o.Data = map[string]string{"from": "the server"}
+			case *unstructured.Unstructured:
+				_ = unstructured.SetNestedField(o.Object, map[string]any{"from": "the server"}, "data")
+			}
 			return err
 		},
 	})

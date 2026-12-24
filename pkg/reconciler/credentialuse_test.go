@@ -549,9 +549,17 @@ func TestCredentialUseRecordConflictRequeues(t *testing.T) {
 // that write carries the webhook's change.
 func TestCredentialUseRereadsAfterAWebhookChangedTheRecordWrite(t *testing.T) {
 	w := newCUWorld(t, newWidget("w", nil))
-	var live atomic.Int64
+	// The credential-use re-read is typed; every unstructured read is the live
+	// read before a write of the object (resource.UpdateKeepingUnknownFields),
+	// and the log shows each is followed by that write.
+	var live, beforeWrite atomic.Int64
 	apiReader := readerFn(func(ctx context.Context, key client.ObjectKey, obj client.Object) error {
-		live.Add(1)
+		if _, ok := obj.(*unstructured.Unstructured); ok {
+			beforeWrite.Add(1)
+			w.srv.ops.add("read-before-write")
+		} else {
+			live.Add(1)
+		}
 		return w.srv.raw.Get(ctx, key, obj)
 	})
 	r := w.reconciler(nil, &widgetProvider{ops: w.srv.ops, exists: func(*Widget) bool { return false }}, secretRef("creds"), WithAPIReader(apiReader))
@@ -573,6 +581,16 @@ func TestCredentialUseRereadsAfterAWebhookChangedTheRecordWrite(t *testing.T) {
 	mustReconcile(t, r, "w")
 	if live.Load() != 1 {
 		t.Errorf("live reads after the record write = %d, want 1", live.Load())
+	}
+	// finalizer add, create-pending, critical annotations: three writes, three reads, each right before its write
+	if beforeWrite.Load() != 3 {
+		t.Errorf("reads before a write = %d, want 3 (%v)", beforeWrite.Load(), w.srv.ops.list())
+	}
+	ops := w.srv.ops.list()
+	for i, op := range ops {
+		if op == "read-before-write" && (i+1 >= len(ops) || ops[i+1] != "update") {
+			t.Errorf("a read before a write is not followed by that write: %v", ops)
+		}
 	}
 	got := w.srv.widget("w")
 	if got.Labels["webhook"] != "was-here" || got.Annotations[credentialuse.AnnotationRefs] == "" || !pmeta.FinalizerExists(got, FinalizerName) {

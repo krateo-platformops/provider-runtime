@@ -622,7 +622,7 @@ func TestTracingStatusMapping(t *testing.T) {
 		tracing.StepLateInit: func(t *testing.T) (*traceServer, *widgetProvider, []ReconcilerOption) {
 			s := newTraceServer(t, initialized(newWidget("w", nil)))
 			s.faults.update = func(client.Object) error { return conflictErr() }
-			return s, &widgetProvider{ops: s.ops, lateInit: true}, nil
+			return s, &widgetProvider{ops: s.ops, lateInit: true, observeHook: lateInitField}, nil
 		},
 		tracing.StepMarker: func(t *testing.T) (*traceServer, *widgetProvider, []ReconcilerOption) {
 			s := newTraceServer(t, newWidget("w", ann(meta.AnnotationKeyTraceparent, tpA)))
