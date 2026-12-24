@@ -532,30 +532,28 @@ For Krateo, that's core-provider#310.
 
 ## Two traps in a provider's own writes
 
-**A status field that changes on every pass.** The status `Observe` changes is
-written by the runtime. A write that changes the stored object is a watch event,
-and an event puts the request on the queue as ready: it overtakes the delay of
-the error back-off and of `RequeueAfter` (controller-runtime v0.25.2,
-`priorityqueue.go` `lockedAddWithOpts`, and `handler/eventhandler.go`
-`addToQueueUpdate`). A time, a counter or an attempt number written each pass
-makes every pass the cause of the next, so a permanent error is retried at the
-speed of the loop, not of the back-off, and the poll interval is cut short the
-same way. A write that changes nothing is no event. Write such a field only when
-what it describes changed, keep a failing pass's status the same as the last
-(same message, no time in it), and give `For()` a predicate where the status is
-no reason to run again:
-`predicate.Or(predicate.GenerationChangedPredicate{}, reconciler.JudgedAnnotationsChangedPredicate)`,
-as the example controller does.
+**A status field that changes on every pass.** The runtime writes the status
+that `Observe` changed. A write that changes the stored object is a watch event,
+and the event makes the object ready to run at once: it overtakes the delay of
+the error back-off and of the poll interval. So a time, a counter or an attempt
+number written in each pass makes every pass the cause of the next, and a
+permanent error is retried at the speed of the loop, not of the back-off. A
+write that changes nothing is no event.
 
-**`Delete` is called on every pass while the external resource is there.**
-After a `Delete` that succeeded the runtime requeues with back-off and calls
-`Observe` again; while `Observe` says `ResourceExists`, it calls `Delete` again
-(`reconciler.go`, the deletion branch: "If it still exists we'll re-enter this
-block and try again"). `ResourceExists` has to stay true until the resource is
-gone, and there is no field for "already going away". A `Delete` that sends its
-request each time costs one request, and one audit record at the other system,
-per pass while the resource is being deleted or held back. Let `Delete` recognise
-that state (from what `Observe` read, or a lookup) and return without sending.
+- Write such a field only when what it describes has changed. Keep the status of
+  a failing pass the same as the last one's: the same message, with no time in it.
+- Give `For()` a predicate, so that a status write is no reason to run again, as
+  the example controller does:
+  `predicate.Or(predicate.GenerationChangedPredicate{}, reconciler.JudgedAnnotationsChangedPredicate)`.
+
+**`Delete` is called again while the external resource is there.** After a
+`Delete` that succeeded, the runtime requeues with back-off and calls `Observe`.
+As long as that reports `ResourceExists`, which has to stay true until the
+resource is gone, the runtime calls `Delete` again. If the external system takes
+its time, or holds the resource back, a `Delete` that always sends its request
+sends one per pass, often with an audit record at the other end. Let `Delete`
+recognise that the deletion is already under way (from what `Observe` read, or
+by a lookup) and return without sending it again.
 
 ## Credential use
 
