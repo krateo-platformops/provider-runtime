@@ -969,6 +969,26 @@ instruments), and the events are `CredentialUseDegraded`, `CredentialRefNotHeld`
 `CredentialUseIndexFilling` and `CredentialUseIndexTampered`, besides Disown's
 four.
 
+## Testing with controller-runtime's fake client
+
+Since v1.36.0 the runtime writes the object and its status as unstructured.
+controller-runtime's fake client (measured with v0.25.2) then fails in one
+case: after a status write of the runtime, a typed `List` returns `can't assign
+or convert unstructured.Unstructured into <Kind>`. It happens when the stored
+object has no TypeMeta (apiVersion and kind): because it was given as a struct
+literal to `WithObjects`, or because the last write of the object
+was a typed `Update`. A write of the object by the runtime, a finalizer for
+example, gives it the TypeMeta until the next typed `Update`; a typed status
+write or a typed `Patch` doesn't take it away. Setting the TypeMeta of your
+fixtures is not enough, because a typed `Update` removes it again.
+
+Wrap the fake client with `test.TypedStatusWrites(base)` and put your own
+`interceptor.Funcs` outside it: `interceptor.NewClient(test.TypedStatusWrites(base), yourFuncs)`.
+Its tests keep the failing chains as controls, so a controller-runtime that
+fixes this makes them fail with a message that the wrapper may no longer be
+needed. A real API server is not affected as far as the code shows (read, not
+measured).
+
 ## Developing this library
 
 ```sh

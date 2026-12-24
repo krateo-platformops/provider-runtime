@@ -191,4 +191,4 @@ Since v1.14.0: tracing. `Config` gains `TracingEnabled`, `ServiceVersion` and `D
 - `workqueue`: `NewExponentialTimedFailureRateLimiter[T](base, max)`, `TypedItemExponentialTimedFailureRateLimiter`, `FailureRequest` — exponential per-item backoff whose failure history expires after 2× max delay.
 - `context`: `CtxWithLogger`, `LoggerFromCtx`.
 - `errors`: stdlib-backed `New`, `Is`, `As`, `Unwrap`, `Errorf`, `WithMessage(f)`, `Wrap(f)`, `Cause`.
-- `test`: `EquateErrors()`, `EquateConditions()` cmp options and a fully mockable `client.Client` (`MockGetFn`, `MockUpdateFn`, sub-resource mocks, …).
+- `test`: `EquateErrors()`, `EquateConditions()` cmp options and a fully mockable `client.Client` (`MockGetFn`, `MockUpdateFn`, sub-resource mocks, …). `TypedStatusWrites(fakeClient)` wraps a controller-runtime fake client so that a status write of an unstructured object reaches it as the Go type, which a fixture's TypeMeta does not replace ([why](./usage.md#testing-with-controller-runtimes-fake-client)).
