@@ -128,6 +128,8 @@ func (l *nwLab) informers() {
 			return f
 		}, false)
 		cancel()
-		<-done
+		if err := <-done; err != nil {
+			l.t.Errorf("the manager ended with an error: %v", err)
+		}
 	}
 }

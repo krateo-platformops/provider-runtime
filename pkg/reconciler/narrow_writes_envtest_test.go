@@ -79,7 +79,6 @@ type nwLab struct {
 	kinds  map[string]*nwKind
 	rows   []nwRow
 	n      int
-	notes  []string
 	scheme *runtime.Scheme
 	meta   client.Client // CRDs and RBAC
 }
@@ -101,12 +100,6 @@ func (l *nwLab) row(k *nwKind, write, impl, outcome, field, deletion string) {
 	if !strings.HasPrefix(deletion, "finished") && !strings.HasPrefix(deletion, "n/a") {
 		l.t.Errorf("%s / %s / %s: deletion: %s", k.id, write, impl, deletion)
 	}
-}
-
-func (l *nwLab) note(format string, a ...any) {
-	line := "NOTE|" + fmt.Sprintf(format, a...)
-	l.notes = append(l.notes, line)
-	l.emit(line)
 }
 
 var nwOutMu sync.Mutex
@@ -685,7 +678,7 @@ func (l *nwLab) viaReconciler(order []string) {
 
 		// status write alone
 		p = nwProvider()
-		name = pass("status write (provider update, status)", nwOpt{finalizers: []string{nwFin}}, p)
+		pass("status write (provider update, status)", nwOpt{finalizers: []string{nwFin}}, p)
 
 		// first pass on an object without the finalizer: add finalizer, create-pending ...
 		p = nwProvider()
