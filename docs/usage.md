@@ -530,6 +530,31 @@ For Krateo, that's core-provider#310.
   is named without a namespace: a `credentialuse` ref that fills one in names no
   object, and is Missing.
 
+## Two traps in a provider's own writes
+
+**A status field that changes on every pass.** The runtime writes the status
+that `Observe` changed. A write that changes the stored object is a watch event,
+and the event makes the object ready to run at once: it overtakes the delay of
+the error back-off and of the poll interval. So a time, a counter or an attempt
+number written in each pass makes every pass the cause of the next, and a
+permanent error is retried at the speed of the loop, not of the back-off. A
+write that changes nothing is no event.
+
+- Write such a field only when what it describes has changed. Keep the status of
+  a failing pass the same as the last one's: the same message, with no time in it.
+- Give `For()` a predicate, so that a status write is no reason to run again, as
+  the example controller does:
+  `predicate.Or(predicate.GenerationChangedPredicate{}, reconciler.JudgedAnnotationsChangedPredicate)`.
+
+**`Delete` is called again while the external resource is there.** After a
+`Delete` that succeeded, the runtime requeues with back-off and calls `Observe`.
+As long as that reports `ResourceExists`, which has to stay true until the
+resource is gone, the runtime calls `Delete` again. If the external system takes
+its time, or holds the resource back, a `Delete` that always sends its request
+sends one per pass, often with an audit record at the other end. Let `Delete`
+recognise that the deletion is already under way (from what `Observe` read, or
+by a lookup) and return without sending it again.
+
 ## Credential use
 
 `pkg/credentialuse` and the reconciler's adapter hold the Secrets, and the
