@@ -28,6 +28,9 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   object (create-pending and its removal, late initialization, the
   credential-use record's removal) use it. A write that changes nothing sends
   no `update`.
+  The status write does the same (`UpdateStatusKeepingUnknownFields`) and keeps
+  unknown status fields. If its read fails, the pass fails with `cannot update
+  managed resource status: <the read's error>` and sends nothing.
 - **What isn't kept.** A list the caller changed (finalizers, a slice of
   structs) is replaced as a whole, so unknown fields inside its items are lost.
 - **Where the extra read goes.** With `WithAPIReader(mgr.GetAPIReader())` to
@@ -45,7 +48,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 - **What breaks in tests.** These writes now use an `*unstructured.Unstructured`.
   `pkg/test.MockClient` with `MockScheme` set hands its mocks the unstructured
   object (without `MockScheme`, the typed one as before). An `interceptor.Funcs`
-  that casts the argument of `Get` or `Update` to the typed object
+  that casts the argument of `Get` or `Update` or `SubResourceUpdate` to the typed object
   panics; a `Get` double must fill an unstructured object too:
 
       if u, ok := obj.(*unstructured.Unstructured); ok {

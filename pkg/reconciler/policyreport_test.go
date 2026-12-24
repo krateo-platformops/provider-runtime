@@ -3,6 +3,7 @@ package reconciler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -111,64 +112,156 @@ func TestUpdateWithheldReady(t *testing.T) {
 }
 
 // TestNoStatusWriteBypassesWriteStatus: writeStatus applies policySynced, so
-// every status write of the reconciler must go through it. The package's only
-// Status().Update or Status().Patch call must be writeStatus's.
+// every status write of the reconciler must go through it. The status is
+// written through resource.UpdateStatusKeepingUnknownFields, which only
+// (*Reconciler).updateStatus calls; updateStatus is called once, inside
+// writeStatus, after policySynced; and no file of the package calls
+// Status().Update or Status().Patch itself.
 func TestNoStatusWriteBypassesWriteStatus(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	fset := token.NewFileSet()
-	var sites []string
-	scanned := 0
+	srcs := map[string]string{}
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
-		src, err := os.ReadFile(f)
+		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
-		file, err := parser.ParseFile(fset, f, src, 0)
+		srcs[f] = string(b)
+	}
+	if len(srcs) < 3 {
+		t.Fatalf("premise: scanned %d files", len(srcs))
+	}
+	if problems := statusWriteProblems(srcs); len(problems) > 0 {
+		t.Fatalf("status writes: %s", strings.Join(problems, "; "))
+	}
+}
+
+// statusWriteProblems says what is wrong with the way the sources write the
+// status: reconciler.go must hold writeStatus, and the one call of
+// r.updateStatus must be in it, after policySynced.
+func statusWriteProblems(srcs map[string]string) []string {
+	var problems []string
+	fset := token.NewFileSet()
+	updateStatusCalls, inWriteStatus := 0, 0
+	for name, src := range srcs {
+		file, err := parser.ParseFile(fset, name, src, 0)
 		if err != nil {
-			t.Fatal(err)
+			return []string{err.Error()}
 		}
-		scanned++
+		// the function a node is in, by position
+		enclosing := func(pos token.Pos) string {
+			for _, d := range file.Decls {
+				if fd, ok := d.(*ast.FuncDecl); ok && fd.Pos() <= pos && pos <= fd.End() {
+					return fd.Name.Name
+				}
+			}
+			return ""
+		}
 		ast.Inspect(file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
 				return true
 			}
-			// A status write is <client>.Status().Update(...) or .Patch(...).
 			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || (sel.Sel.Name != "Update" && sel.Sel.Name != "Patch") {
-				return true
-			}
-			inner, ok := sel.X.(*ast.CallExpr)
 			if !ok {
 				return true
 			}
-			if isel, ok := inner.Fun.(*ast.SelectorExpr); ok && isel.Sel.Name == "Status" && len(inner.Args) == 0 {
-				sites = append(sites, fset.Position(call.Pos()).String())
+			where := fset.Position(call.Pos()).String()
+			switch sel.Sel.Name {
+			case "Update", "Patch":
+				// A status write is <client>.Status().Update(...) or .Patch(...).
+				if inner, ok := sel.X.(*ast.CallExpr); ok {
+					if isel, ok := inner.Fun.(*ast.SelectorExpr); ok && isel.Sel.Name == "Status" && len(inner.Args) == 0 {
+						problems = append(problems, "a direct Status()."+sel.Sel.Name+" at "+where)
+					}
+				}
+			case "UpdateStatusKeepingUnknownFields":
+				if enclosing(call.Pos()) != "updateStatus" {
+					problems = append(problems, "UpdateStatusKeepingUnknownFields called outside updateStatus at "+where)
+				}
+			case "updateStatus":
+				updateStatusCalls++
+				if !strings.HasPrefix(name, "reconciler.go") {
+					problems = append(problems, "updateStatus called outside reconciler.go at "+where)
+				}
+			}
+			return true
+		})
+		// count the updateStatus calls that sit inside writeStatus
+		ast.Inspect(file, func(n ast.Node) bool {
+			as, ok := n.(*ast.AssignStmt)
+			if !ok || len(as.Lhs) != 1 {
+				return true
+			}
+			if id, ok := as.Lhs[0].(*ast.Ident); ok && id.Name == "writeStatus" {
+				ast.Inspect(as, func(x ast.Node) bool {
+					if c, ok := x.(*ast.CallExpr); ok {
+						if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "updateStatus" {
+							inWriteStatus++
+						}
+					}
+					return true
+				})
 			}
 			return true
 		})
 	}
-	if scanned < 3 {
-		t.Fatalf("premise: scanned %d files", scanned)
+	if updateStatusCalls != 1 || inWriteStatus != 1 {
+		problems = append(problems, fmt.Sprintf("%d calls of updateStatus, %d inside writeStatus: want exactly one, writeStatus's", updateStatusCalls, inWriteStatus))
 	}
-	if len(sites) != 1 || !strings.HasPrefix(sites[0], "reconciler.go:") {
-		t.Fatalf("status writes %v: want exactly one, writeStatus's in reconciler.go, so policySynced can't be bypassed", sites)
-	}
-	src, err := os.ReadFile("reconciler.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	i := strings.Index(string(src), "writeStatus := func(passErr error) error {")
-	j := strings.Index(string(src), "r.client.Status().Update(ctx, managed)")
-	k := strings.Index(string(src), "policySynced(managed, start)")
+	src := srcs["reconciler.go"]
+	i := strings.Index(src, "writeStatus := func(passErr error) error {")
+	j := strings.Index(src, "r.updateStatus(ctx, managed)")
+	k := strings.Index(src, "policySynced(managed, start)")
 	if i < 0 || j < 0 || k < 0 || i >= k || k >= j {
-		t.Fatalf("writeStatus must call policySynced before its Status().Update (offsets %d, %d, %d)", i, k, j)
+		problems = append(problems, fmt.Sprintf("writeStatus must call policySynced before updateStatus (offsets %d, %d, %d)", i, k, j))
+	}
+	return problems
+}
+
+// The guard above turns red for each way around writeStatus.
+func TestStatusWriteGuardCatchesViolations(t *testing.T) {
+	good := map[string]string{
+		"a.go": "package p\nfunc x() {}\n",
+		"b.go": "package p\nfunc y() {}\n",
+		"reconciler.go": `package p
+func (r *R) updateStatus() error { return resource.UpdateStatusKeepingUnknownFields(a, b, c, d) }
+func (r *R) Reconcile() {
+	writeStatus := func(passErr error) error {
+		policySynced(managed, start)
+		return r.updateStatus(ctx, managed)
+	}
+	_ = writeStatus
+}
+`,
+	}
+	if p := statusWriteProblems(good); len(p) != 0 {
+		t.Fatalf("premise: the good sources are refused: %v", p)
+	}
+	with := func(name, src string) map[string]string {
+		m := map[string]string{}
+		for k, v := range good {
+			m[k] = v
+		}
+		m[name] = src
+		return m
+	}
+	for name, srcs := range map[string]map[string]string{
+		"a second call of updateStatus":    with("a.go", "package p\nfunc x() { r.updateStatus(ctx, m) }\n"),
+		"a direct Status().Update":         with("a.go", "package p\nfunc x() { c.Status().Update(ctx, m) }\n"),
+		"a direct Status().Patch":          with("a.go", "package p\nfunc x() { c.Status().Patch(ctx, m, p) }\n"),
+		"the function called elsewhere":    with("a.go", "package p\nfunc x() { resource.UpdateStatusKeepingUnknownFields(a, b, c, d) }\n"),
+		"updateStatus before policySynced": with("reconciler.go", "package p\nfunc (r *R) updateStatus() error { return resource.UpdateStatusKeepingUnknownFields(a, b, c, d) }\nfunc (r *R) Reconcile() {\n\twriteStatus := func(passErr error) error {\n\t\tr.updateStatus(ctx, managed)\n\t\treturn policySynced(managed, start)\n\t}\n\t_ = writeStatus\n}\n"),
+		"updateStatus outside writeStatus": with("reconciler.go", strings.Replace(good["reconciler.go"], "_ = writeStatus", "r.updateStatus(ctx, managed)", 1)),
+	} {
+		if p := statusWriteProblems(srcs); len(p) == 0 {
+			t.Errorf("%s: the guard did not turn red", name)
+		}
 	}
 }
 

@@ -582,15 +582,26 @@ func TestCredentialUseRereadsAfterAWebhookChangedTheRecordWrite(t *testing.T) {
 	if live.Load() != 1 {
 		t.Errorf("live reads after the record write = %d, want 1", live.Load())
 	}
-	// finalizer add, create-pending, critical annotations: three writes, three reads, each right before its write
-	if beforeWrite.Load() != 3 {
-		t.Errorf("reads before a write = %d, want 3 (%v)", beforeWrite.Load(), w.srv.ops.list())
+	// finalizer add, create-pending, critical annotations: three writes of the
+	// object, three reads, each right before its write; and the pass's status
+	// write, one more read right before it.
+	if beforeWrite.Load() != 4 {
+		t.Errorf("reads before a write = %d, want 4 (%v)", beforeWrite.Load(), w.srv.ops.list())
 	}
 	ops := w.srv.ops.list()
+	followedBy := map[string]int{}
 	for i, op := range ops {
-		if op == "read-before-write" && (i+1 >= len(ops) || ops[i+1] != "update") {
-			t.Errorf("a read before a write is not followed by that write: %v", ops)
+		if op != "read-before-write" {
+			continue
 		}
+		if i+1 >= len(ops) || (ops[i+1] != "update" && ops[i+1] != "status") {
+			t.Errorf("a read before a write is not followed by that write: %v", ops)
+			continue
+		}
+		followedBy[ops[i+1]]++
+	}
+	if followedBy["update"] != 3 || followedBy["status"] != 1 {
+		t.Errorf("reads followed by an update = %d, by the status write = %d; want 3 and 1 (%v)", followedBy["update"], followedBy["status"], ops)
 	}
 	got := w.srv.widget("w")
 	if got.Labels["webhook"] != "was-here" || got.Annotations[credentialuse.AnnotationRefs] == "" || !pmeta.FinalizerExists(got, FinalizerName) {
@@ -1103,12 +1114,12 @@ func TestCredentialUseSyncedSaysARefusal(t *testing.T) {
 	p := &widgetProvider{ops: w.srv.ops}
 	r := w.reconciler(nil, p, func(resource.Managed) ([]credentialuse.Ref, error) { return refs, refsErr })
 	startSource(t, r)
-	pass := func(what string) prv1.Condition {
+	pass := func(what string, wantWrites int) prv1.Condition {
 		t.Helper()
 		w.srv.ops.reset()
 		mustReconcile(t, r, "w")
-		if n := w.srv.ops.count("status"); n != 1 {
-			t.Errorf("%s: %d status writes (%v), want the pass's one", what, n, w.srv.ops.list())
+		if n := w.srv.ops.count("status"); n != wantWrites {
+			t.Errorf("%s: %d status writes (%v), want %d", what, n, w.srv.ops.list(), wantWrites)
 		}
 		s := w.srv.widget("w").GetCondition(prv1.TypeSynced)
 		if s.Status != metav1.ConditionTrue || s.Reason != prv1.ReasonReconcileSuccess {
@@ -1118,11 +1129,11 @@ func TestCredentialUseSyncedSaysARefusal(t *testing.T) {
 	}
 
 	refs = []credentialuse.Ref{direct}
-	if s := pass("direct refs"); s.Message != "" {
+	if s := pass("direct refs", 1); s.Message != "" {
 		t.Errorf("direct refs: Synced message %q, want none", s.Message)
 	}
 	refs = []credentialuse.Ref{direct, chained}
-	s := pass("refused")
+	s := pass("refused", 1)
 	if !strings.HasPrefix(s.Message, refusedPrefix+"credential-use: chains") || !strings.HasSuffix(s.Message, " (§9)") ||
 		!strings.Contains(s.Message, `"/ConfigMap/demo/config"`) || strings.Contains(s.Message, "\n") {
 		t.Errorf("refused: Synced message %q, want the refusal, on one line", s.Message)
@@ -1138,7 +1149,9 @@ func TestCredentialUseSyncedSaysARefusal(t *testing.T) {
 	if err := w.srv.raw.Status().Update(ctx, stored); err != nil {
 		t.Fatal(err)
 	}
-	if again := pass("refused again"); again.Message != s.Message || !again.LastTransitionTime.Equal(&old) {
+	// The status is what is stored (the message and the time are the same), so
+	// the pass sends no status write at all, only its read.
+	if again := pass("refused again", 0); again.Message != s.Message || !again.LastTransitionTime.Equal(&old) {
 		t.Errorf("refused again: Synced %+v, want the same message and its stored time", again)
 	}
 	// A pass that fails in Observe keeps its own Synced.
@@ -1151,13 +1164,13 @@ func TestCredentialUseSyncedSaysARefusal(t *testing.T) {
 	}
 	p.observeErr = nil
 	refsErr = errors.New("boom")
-	if s := pass("another failure"); s.Message != "" {
+	if s := pass("another failure", 1); s.Message != "" {
 		t.Errorf("another failure: Synced message %q, want none", s.Message)
 	}
 	refsErr = nil
-	pass("refused, once more")
+	pass("refused, once more", 1)
 	refs = []credentialuse.Ref{direct}
-	if s := pass("direct again"); s.Message != "" {
+	if s := pass("direct again", 1); s.Message != "" {
 		t.Errorf("direct again: Synced message %q, want none", s.Message)
 	}
 }

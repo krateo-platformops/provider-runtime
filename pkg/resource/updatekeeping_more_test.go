@@ -38,6 +38,12 @@ func TestUpdateKeepingUnknownFieldsWithoutAScheme(t *testing.T) {
 	if o.Status.State != "in memory" {
 		t.Errorf("status %q: the library must not have touched the object", o.Status.State)
 	}
+	if err := UpdateStatusKeepingUnknownFields(context.Background(), c, nil, o); err != nil {
+		t.Fatal(err)
+	}
+	if s.gets != 0 || s.typedStatus != 1 {
+		t.Errorf("status: %d reads, %d typed status writes: want the plain write only", s.gets, s.typedStatus)
+	}
 }
 
 func mustJSON(m map[string]any) []byte {
@@ -91,6 +97,7 @@ func TestAConflictNeverAsksTheRESTMapper(t *testing.T) {
 	s.rv = 2
 	for name, f := range map[string]func() error{
 		"update": func() error { return UpdateKeepingUnknownFields(context.Background(), panicMapper{s}, nil, o) },
+		"status": func() error { return UpdateStatusKeepingUnknownFields(context.Background(), panicMapper{s}, nil, o) },
 	} {
 		if err := f(); !kerrors.IsConflict(err) {
 			t.Errorf("%s: want a conflict, got %v", name, err)

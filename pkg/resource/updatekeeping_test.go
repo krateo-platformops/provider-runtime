@@ -96,6 +96,8 @@ type stub struct {
 	rv            int
 	gets, updates int
 	typedUpdates  int
+	statusWrites  int // Status().Update calls, of any type
+	typedStatus   int
 	body          map[string]any // the last Update's body
 }
 
@@ -141,6 +143,35 @@ func (s *stub) Update(_ context.Context, obj client.Object, _ ...client.UpdateOp
 	return nil
 }
 
+// Status is the stub's status subresource: an Update takes only the status of
+// what it is given, as the API server does, and moves the resourceVersion.
+func (s *stub) Status() client.SubResourceWriter { return &stubStatus{s: s} }
+
+type stubStatus struct {
+	client.SubResourceWriter
+	s *stub
+}
+
+func (t *stubStatus) Update(_ context.Context, obj client.Object, _ ...client.SubResourceUpdateOption) error {
+	s := t.s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.statusWrites++
+	u, ok := obj.(*unstructured.Unstructured)
+	if !ok {
+		s.typedStatus++
+		return nil
+	}
+	if rv := u.GetResourceVersion(); rv != "" && rv != fmt.Sprint(s.rv) {
+		return kerrors.NewConflict(schema.GroupResource{Resource: "kthings"}, u.GetName(), fmt.Errorf("stale"))
+	}
+	s.rv++
+	s.stored["status"] = runtime.DeepCopyJSON(u.Object)["status"]
+	s.stored["metadata"].(map[string]any)["resourceVersion"] = fmt.Sprint(s.rv)
+	u.Object = runtime.DeepCopyJSON(s.stored)
+	return nil
+}
+
 func stored(extra func(spec map[string]any)) map[string]any {
 	spec := map[string]any{"name": "n", "unk": "stored"}
 	if extra != nil {
@@ -182,7 +213,7 @@ func scenarios() []scenario {
 			s := newStub(stored(nil))
 			o := read(s)
 			add(o)
-			if err := updateKeeping(ctx, s, nil, o, f); err != nil {
+			if err := updateKeeping(ctx, s, nil, o, f, false); err != nil {
 				return err
 			}
 			if specOf(s.stored)["unk"] != "stored" {
@@ -200,7 +231,7 @@ func scenarios() []scenario {
 			s := newStub(stored(nil))
 			o := read(s)
 			o.Spec.Name = ""
-			if err := updateKeeping(ctx, s, nil, o, f); err != nil {
+			if err := updateKeeping(ctx, s, nil, o, f, false); err != nil {
 				return err
 			}
 			if _, ok := specOf(s.stored)["name"]; ok {
@@ -215,7 +246,7 @@ func scenarios() []scenario {
 			s := newStub(stored(nil))
 			o := read(s)
 			add(o)
-			if err := updateKeeping(ctx, s, nil, o, f); err != nil {
+			if err := updateKeeping(ctx, s, nil, o, f, false); err != nil {
 				return err
 			}
 			if v, ok := specOf(s.body)["noOmit"]; ok {
@@ -232,7 +263,7 @@ func scenarios() []scenario {
 			}))
 			o := read(s)
 			add(o)
-			if err := updateKeeping(ctx, s, nil, o, f); err != nil {
+			if err := updateKeeping(ctx, s, nil, o, f, false); err != nil {
 				return err
 			}
 			sp := specOf(s.stored)
@@ -250,7 +281,7 @@ func scenarios() []scenario {
 			}))
 			o := read(s)
 			o.Spec.Items = append(o.Spec.Items, kItem{Name: "b"})
-			if err := updateKeeping(ctx, s, nil, o, f); err != nil {
+			if err := updateKeeping(ctx, s, nil, o, f, false); err != nil {
 				return err
 			}
 			items := specOf(s.stored)["items"].([]any)
@@ -266,7 +297,7 @@ func scenarios() []scenario {
 			s := newStub(stored(func(sp map[string]any) { sp["nullable"] = nil }))
 			o := read(s)
 			add(o)
-			if err := updateKeeping(ctx, s, nil, o, f); err != nil {
+			if err := updateKeeping(ctx, s, nil, o, f, false); err != nil {
 				return err
 			}
 			if v, ok := specOf(s.stored)["nullable"]; !ok || v != nil {
@@ -279,7 +310,7 @@ func scenarios() []scenario {
 			s := newStub(stored(func(sp map[string]any) { sp["big"] = big; sp["other"] = big + 2 }))
 			o := read(s)
 			add(o)
-			if err := updateKeeping(ctx, s, nil, o, f); err != nil {
+			if err := updateKeeping(ctx, s, nil, o, f, false); err != nil {
 				return err
 			}
 			if got := specOf(s.stored)["big"]; got != big {
@@ -290,7 +321,7 @@ func scenarios() []scenario {
 			}
 			o = read(s)
 			o.Spec.Big = big + 4
-			if err := updateKeeping(ctx, s, nil, o, f); err != nil {
+			if err := updateKeeping(ctx, s, nil, o, f, false); err != nil {
 				return err
 			}
 			if got := specOf(s.stored)["big"]; got != big+4 {
@@ -304,7 +335,7 @@ func scenarios() []scenario {
 			add(o)
 			o.Status.State = "in memory"
 			o.Generation = 99
-			if err := updateKeeping(ctx, s, nil, o, f); err != nil {
+			if err := updateKeeping(ctx, s, nil, o, f, false); err != nil {
 				return err
 			}
 			if st := s.stored["status"].(map[string]any); st["state"] != "stored" {
@@ -322,7 +353,7 @@ func scenarios() []scenario {
 			s.rv = 2
 			s.stored["metadata"].(map[string]any)["finalizers"] = []any{"theirs"}
 			add(o)
-			err := updateKeeping(ctx, s, nil, o, f)
+			err := updateKeeping(ctx, s, nil, o, f, false)
 			if !kerrors.IsConflict(err) {
 				return fmt.Errorf("want a conflict, got %v", err)
 			}
@@ -344,7 +375,7 @@ func scenarios() []scenario {
 			o := read(s)
 			s.stored["metadata"].(map[string]any)["uid"] = "u2"
 			add(o)
-			err := updateKeeping(ctx, s, nil, o, f)
+			err := updateKeeping(ctx, s, nil, o, f, false)
 			if !kerrors.IsConflict(err) {
 				return fmt.Errorf("want a conflict, got %v", err)
 			}
@@ -358,7 +389,7 @@ func scenarios() []scenario {
 			o := read(s)
 			o.ResourceVersion = ""
 			add(o)
-			if err := updateKeeping(ctx, s, nil, o, f); err != nil {
+			if err := updateKeeping(ctx, s, nil, o, f, false); err != nil {
 				return err
 			}
 			if s.gets != 0 || s.typedUpdates != 1 || s.updates != 1 {
@@ -371,7 +402,7 @@ func scenarios() []scenario {
 			o := read(s)
 			add(o)
 			o.Status.State = "in memory"
-			if err := updateKeeping(ctx, s, nil, o, f); err != nil {
+			if err := updateKeeping(ctx, s, nil, o, f, false); err != nil {
 				return err
 			}
 			if o.ResourceVersion != "2" {
@@ -389,7 +420,7 @@ func scenarios() []scenario {
 			s := newStub(stored(nil))
 			o := read(s)
 			o.Status.State = "in memory"
-			if err := updateKeeping(ctx, s, nil, o, f); err != nil {
+			if err := updateKeeping(ctx, s, nil, o, f, false); err != nil {
 				return err
 			}
 			if s.updates != 0 || s.gets != 1 {
@@ -406,7 +437,7 @@ func scenarios() []scenario {
 			o := read(r)
 			add(o)
 			w.gets = 0
-			if err := updateKeeping(ctx, w, r, o, f); err != nil {
+			if err := updateKeeping(ctx, w, r, o, f, false); err != nil {
 				return err
 			}
 			if r.gets != 1 || w.gets != 0 {
@@ -418,7 +449,7 @@ func scenarios() []scenario {
 			w := newStub(stored(nil))
 			o := read(w)
 			add(o)
-			if err := updateKeeping(ctx, w, nil, o, f); err != nil {
+			if err := updateKeeping(ctx, w, nil, o, f, false); err != nil {
 				return err
 			}
 			if w.gets != 1 || w.updates != 1 {
@@ -426,11 +457,109 @@ func scenarios() []scenario {
 			}
 			return nil
 		}},
+		{"status half: an unknown status field survives, only the status is written, by Status().Update", nil, func(f updateFaults) error {
+			s := newStub(stored(nil))
+			o := read(s)
+			o.Status.State = "new"
+			o.Spec.Name = "changed in memory"
+			o.Finalizers = []string{"mine"}
+			if err := updateKeeping(ctx, s, nil, o, f, true); err != nil {
+				return err
+			}
+			st := s.stored["status"].(map[string]any)
+			if st["state"] != "new" || st["extra"] != "stored" {
+				return fmt.Errorf("status %v", st)
+			}
+			if specOf(s.stored)["name"] != "n" || specOf(s.stored)["unk"] != "stored" {
+				return fmt.Errorf("spec %v: a status write must not write the spec", specOf(s.stored))
+			}
+			if fs := s.stored["metadata"].(map[string]any)["finalizers"]; fs != nil {
+				return fmt.Errorf("finalizers written: %v", fs)
+			}
+			if s.statusWrites != 1 || s.updates != 0 {
+				return fmt.Errorf("%d status writes, %d updates", s.statusWrites, s.updates)
+			}
+			if o.Spec.Name != "n" || len(o.Finalizers) != 0 || o.Status.State != "new" || o.ResourceVersion != "2" {
+				return fmt.Errorf("the object holds spec %q finalizers %v status %q rv %s: want the stored ones and the answer", o.Spec.Name, o.Finalizers, o.Status.State, o.ResourceVersion)
+			}
+			return nil
+		}},
+		{"status half: an empty difference writes nothing", nil, func(f updateFaults) error {
+			s := newStub(stored(nil))
+			o := read(s)
+			o.Spec.Name = "changed in memory" // not part of a status write
+			if err := updateKeeping(ctx, s, nil, o, f, true); err != nil {
+				return err
+			}
+			if s.statusWrites != 0 || s.updates != 0 || s.gets != 1 {
+				return fmt.Errorf("%d reads, %d status writes, %d updates", s.gets, s.statusWrites, s.updates)
+			}
+			if o.Spec.Name != "n" {
+				return fmt.Errorf("spec.name %q: the stored one is what a status write leaves", o.Spec.Name)
+			}
+			return nil
+		}},
+		{"status half: a stale resourceVersion is a conflict, nothing is written, the object is as it was", func(f updateFaults) bool { return f.noVersionCheck }, func(f updateFaults) error {
+			s := newStub(stored(nil))
+			o := read(s)
+			o.Status.State = "new"
+			s.stored["metadata"].(map[string]any)["resourceVersion"] = "2"
+			s.rv = 2
+			before, _ := json.Marshal(o)
+			err := updateKeeping(ctx, s, nil, o, f, true)
+			if !kerrors.IsConflict(err) {
+				return fmt.Errorf("want a conflict, got %v", err)
+			}
+			if s.statusWrites != 0 {
+				return fmt.Errorf("%d status writes", s.statusWrites)
+			}
+			after, _ := json.Marshal(o)
+			if string(before) != string(after) {
+				return fmt.Errorf("the object changed on an error: %s -> %s", before, after)
+			}
+			return nil
+		}},
+		{"status half: another UID is a conflict", func(f updateFaults) bool { return f.noUIDCheck }, func(f updateFaults) error {
+			s := newStub(stored(nil))
+			o := read(s)
+			o.Status.State = "new"
+			s.stored["metadata"].(map[string]any)["uid"] = "u2"
+			err := updateKeeping(ctx, s, nil, o, f, true)
+			if !kerrors.IsConflict(err) {
+				return fmt.Errorf("want a conflict, got %v", err)
+			}
+			return nil
+		}},
+		{"status half: an object without a resourceVersion gets a plain Status().Update", nil, func(f updateFaults) error {
+			s := newStub(stored(nil))
+			o := read(s)
+			o.ResourceVersion = ""
+			o.Status.State = "new"
+			if err := updateKeeping(ctx, s, nil, o, f, true); err != nil {
+				return err
+			}
+			if s.gets != 0 || s.typedStatus != 1 {
+				return fmt.Errorf("%d reads, %d typed status writes", s.gets, s.typedStatus)
+			}
+			return nil
+		}},
+		{"status half: the answer is in the object", func(f updateFaults) bool { return f.keepAnswer }, func(f updateFaults) error {
+			s := newStub(stored(nil))
+			o := read(s)
+			o.Status.State = "new"
+			if err := updateKeeping(ctx, s, nil, o, f, true); err != nil {
+				return err
+			}
+			if o.ResourceVersion != "2" {
+				return fmt.Errorf("resourceVersion %q", o.ResourceVersion)
+			}
+			return nil
+		}},
 		{"a NotFound from the read is returned as it is", nil, func(f updateFaults) error {
 			s := &notFoundStub{stub: newStub(stored(nil))}
 			o := &kThing{}
 			o.Name, o.Namespace, o.ResourceVersion = "o", "ns", "1"
-			err := updateKeeping(ctx, s, nil, o, f)
+			err := updateKeeping(ctx, s, nil, o, f, false)
 			if !kerrors.IsNotFound(err) {
 				return fmt.Errorf("want NotFound, got %v", err)
 			}

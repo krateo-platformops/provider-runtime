@@ -94,10 +94,8 @@ func (l *nwLab) row(k *nwKind, write, impl, outcome, field, deletion string) {
 		l.t.Errorf("%s / %s / %s: %s", k.id, write, impl, outcome)
 	}
 	// The unknown field must still be there, or the object gone with the deletion
-	// that was asked for. Exception, documented and unchanged by this step: the
-	// status write of the Reconciler replaces the status, so a status field the
-	// Go type does not know is lost on kind d.
-	if field != "kept" && field != "n/a" && field != "object gone" && !(k.id == "d" && impl == "reconciler") {
+	// that was asked for.
+	if field != "kept" && field != "n/a" && field != "object gone" {
 		l.t.Errorf("%s / %s / %s: the unknown field is %s", k.id, write, impl, field)
 	}
 	if !strings.HasPrefix(deletion, "finished") && !strings.HasPrefix(deletion, "n/a") {

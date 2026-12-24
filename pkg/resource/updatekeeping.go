@@ -110,12 +110,37 @@ type updateFaults struct {
 // k8s.io/apimachinery/pkg/api/errors.IsConflict or errors.As, not with a type
 // assertion or %T.
 func UpdateKeepingUnknownFields(ctx context.Context, w client.Client, r client.Reader, obj client.Object) error {
-	return updateKeeping(ctx, w, r, obj, updateFaults{})
+	return updateKeeping(ctx, w, r, obj, updateFaults{}, false)
 }
 
-func updateKeeping(ctx context.Context, w client.Client, r client.Reader, obj client.Object, f updateFaults) error {
+// UpdateStatusKeepingUnknownFields is UpdateKeepingUnknownFields for the status
+// subresource, the other half: the difference holds only the status, and it is
+// written with Status().Update. Status fields the Go type of obj doesn't know
+// survive, and a conditions list the caller changed is replaced as a whole.
+// Everything else is as there: the same two requests (read, then write, which
+// needs get on the kind and update on its status), the same conflicts (a
+// stale UID or resourceVersion is a kerrors conflict, as the API server
+// answers a status write), the same plain Status().Update for an object
+// without a resourceVersion, for an unstructured one and for a client without
+// a scheme, and the same empty difference: nothing is written, and obj holds
+// the stored object just read. Spec and metadata changes in obj are not
+// written, as a status write never wrote them, and obj holds the stored ones
+// afterwards, as after Status().Update.
+// A conflict it finds itself is returned as described there: test it with
+// IsConflict or errors.As.
+func UpdateStatusKeepingUnknownFields(ctx context.Context, w client.Client, r client.Reader, obj client.Object) error {
+	return updateKeeping(ctx, w, r, obj, updateFaults{}, true)
+}
+
+func updateKeeping(ctx context.Context, w client.Client, r client.Reader, obj client.Object, f updateFaults, statusHalf bool) error {
+	write := func(o client.Object) error {
+		if statusHalf {
+			return w.Status().Update(ctx, o)
+		}
+		return w.Update(ctx, o)
+	}
 	if _, ok := obj.(*unstructured.Unstructured); ok || obj.GetResourceVersion() == "" || w.Scheme() == nil {
-		return w.Update(ctx, obj)
+		return write(obj)
 	}
 	if r == nil || f.readThroughW {
 		r = w
@@ -147,7 +172,7 @@ func updateKeeping(ctx context.Context, w client.Client, r client.Reader, obj cl
 	if err := objdecode.ReplaceWith(before, stored); err != nil {
 		return err
 	}
-	patch, err := diff(before, obj, f.withStatus)
+	patch, err := diff(before, obj, f.withStatus, statusHalf)
 	if err != nil {
 		return err
 	}
@@ -155,7 +180,7 @@ func updateKeeping(ctx context.Context, w client.Client, r client.Reader, obj cl
 		return objdecode.ReplaceWith(obj, stored)
 	}
 	applyPatch(stored.Object, patch)
-	if err := w.Update(ctx, stored); err != nil {
+	if err := write(stored); err != nil {
 		return err
 	}
 	if f.keepAnswer {
@@ -183,19 +208,19 @@ func conflict(gvk schema.GroupVersionKind, obj client.Object, live *unstructured
 // diff is the JSON merge patch (RFC 7386) from before to after, as a map, with
 // numbers kept exact (no float64: an int64 beyond 2^53 stays itself), and
 // without the keys the library never writes through the main resource.
-func diff(before, after client.Object, withStatus bool) (patchMap, error) {
-	b, err := asMap(before, withStatus)
+func diff(before, after client.Object, withStatus, statusOnly bool) (patchMap, error) {
+	b, err := asMap(before, withStatus, statusOnly)
 	if err != nil {
 		return nil, err
 	}
-	a, err := asMap(after, withStatus)
+	a, err := asMap(after, withStatus, statusOnly)
 	if err != nil {
 		return nil, err
 	}
 	return mergePatch(b, a), nil
 }
 
-func asMap(o client.Object, withStatus bool) (map[string]any, error) {
+func asMap(o client.Object, withStatus, statusOnly bool) (map[string]any, error) {
 	data, err := json.Marshal(o)
 	if err != nil {
 		return nil, err
@@ -205,6 +230,10 @@ func asMap(o client.Object, withStatus bool) (map[string]any, error) {
 	m := map[string]any{}
 	if err := dec.Decode(&m); err != nil {
 		return nil, err
+	}
+	if statusOnly {
+		// the status half: only the status is compared
+		return map[string]any{"status": m["status"]}, nil
 	}
 	delete(m, "apiVersion")
 	delete(m, "kind")

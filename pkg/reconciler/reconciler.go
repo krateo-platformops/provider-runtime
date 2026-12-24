@@ -16,6 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	prv1 "github.com/krateo-platformops/provider-runtime/apis/common/v1"
+	"github.com/krateo-platformops/provider-runtime/internal/liveconflict"
 	"github.com/krateo-platformops/provider-runtime/pkg/credentialuse"
 	"github.com/krateo-platformops/provider-runtime/pkg/errors"
 	"github.com/krateo-platformops/provider-runtime/pkg/logging"
@@ -26,6 +27,7 @@ import (
 
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 const (
@@ -1020,6 +1022,14 @@ func (r *Reconciler) update(ctx context.Context, managed resource.Managed) error
 	return resource.UpdateKeepingUnknownFields(ctx, r.client, r.apiReader, managed)
 }
 
+// updateStatus writes the managed resource's status with
+// resource.UpdateStatusKeepingUnknownFields: a status field the Go type of the
+// managed resource doesn't know survives, and a pass whose status is what is
+// stored sends no write, only the read.
+func (r *Reconciler) updateStatus(ctx context.Context, managed resource.Managed) error {
+	return resource.UpdateStatusKeepingUnknownFields(ctx, r.client, r.apiReader, managed)
+}
+
 // Reconcile a managed resource with an external resource.
 //
 // It reads the object, then opens the reconcile root span, start-stamped at the
@@ -1212,14 +1222,22 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		}
 		refusedSynced(managed, start, cup.refused)
 		started := time.Now()
-		err := r.client.Status().Update(ctx, managed)
+		err := r.updateStatus(ctx, managed)
 		r.recordStatusUpdate(ctx, started, err)
 		if err == nil {
 			return nil
 		}
+		// The write's own conflict carries the object it read; the reconciler takes
+		// it out and goes on with the plain API conflict, so the error keeps its
+		// type, its wrapping and its tracing as before.
+		var live *unstructured.Unstructured
+		var carried *liveconflict.Error
+		if errors.As(err, &carried) {
+			live, err = carried.Live, carried.StatusError
+		}
 		if kerrors.IsConflict(err) {
 			pass.conflict(tracing.StepStatus)
-			return r.statusConflict(ctx, managed, read, err, passErr)
+			return r.statusConflict(ctx, managed, read, err, live, passErr)
 		}
 		return errors.Wrap(err, errUpdateManagedStatus)
 	}

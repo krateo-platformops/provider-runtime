@@ -1,5 +1,6 @@
-// Package liveconflict is the conflict that UpdateKeepingUnknownFields returns
-// when the object it has just read is not the one the caller holds: the same API conflict the server gives, with
+// Package liveconflict is the conflict that UpdateKeepingUnknownFields and
+// UpdateStatusKeepingUnknownFields return when the object they have just read
+// is not the one the caller holds: the same API conflict the server gives, with
 // the object that was read, so that whoever explains the conflict does not read
 // it a second time.
 package liveconflict
