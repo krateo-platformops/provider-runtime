@@ -12,6 +12,12 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-24 — usage guide: two traps in a provider's own writes (no release)
+- **docs/usage.md** now says what to avoid when a status field changes on every
+  pass (each change is a watch event that overtakes the back-off) and when
+  `Delete` sends its request again on every pass while the external resource is
+  being deleted. Nothing in the code changed.
+
 ## 2026-12-24 — Go 1.26.12 and golang.org/x/net v0.64.0 (no release)
 - **Two published flaws in Go are closed**: GO-2026-7051 (IDNA processing in
   `net/http` and `x/net/idna`) and GO-2026-7052 (`httputil.ReverseProxy` with
