@@ -183,8 +183,11 @@ real function.
    object carries only the new name, the old release's remove is a no-op,
    the pass ends, and the object stays in `Terminating` forever. An old
    release's `AddFinalizer` on a live object that carries only the new name
-   re-adds the old one (`api.go:46`), so live objects are repaired but
-   deleting ones aren't.
+   re-adds the old one (`api.go:46`), but that repairs nothing: the object
+   then carries both names, and the old release's remove strips the old one
+   and leaves the new one. Measured with v1.8.2 against v1.36.0 on an API
+   server 1.36.2: every deletion afterwards hangs, live objects included
+   (see "Going back to an earlier release" in the usage guide).
 2. **A finalizer can't be added to an object that is being deleted.**
    `ValidateNoNewFinalizers` (`objectmeta.go:126-134`, called on update when a
    deletion timestamp is set, `:340-342`). A swap is therefore possible only
@@ -217,10 +220,11 @@ For A2:
   watch-event rate on every object, fighting over `resourceVersion`.
 - **(b) Rollback to N-1: strands objects.** Every object N swapped carries
   the new name only. N-1's removal is a no-op, so every deletion after the
-  rollback hangs, silently (section 1). Live objects are repaired (N-1 adds
-  the old name back), so only the objects deleted in the window are stuck,
-  but those need `kubectl patch`. Rollback is the case most likely to be
-  needed in the first days of a release.
+  rollback hangs, silently (section 1). Live objects are not repaired: N-1
+  adds the old name back beside the new one, and its remove strips only the
+  old one (measured, section 1, fact 1). Every object N swapped is stuck at
+  its deletion, and needs `kubectl patch`. Rollback is the case most likely
+  to be needed in the first days of a release.
 - **(c) Objects before the upgrade.** They carry the old name only. N swaps
   them on their next live pass. Objects that never reach `AddFinalizer`
   (paused, failing Connect or Observe) keep the old name; N still removes it
