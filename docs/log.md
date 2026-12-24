@@ -15,9 +15,9 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 ## 2026-12-24 — v1.36.0: writes keep the fields the Go type doesn't know (#218)
 - **Before you upgrade: the role needs `get`, `list`, `watch` and `update` on
   every kind** (`patch` is not needed). A write now reads the stored object
-  first. Without `get`, the first write of every pass that writes something is
-  refused with `Forbidden`, nothing is written, and there is no fallback to the
-  old write, which would bring the silent loss back.
+  first. Without `get`, a pass fails with `Forbidden` at its first write, also
+  when the status turns out to be unchanged. Nothing is written, and there is no
+  fallback to the old write, which would bring the silent loss back.
 - **What was wrong.** A controller whose Go type is older than the stored CRD
   sent the whole typed object whenever only metadata changed: a spec field it
   didn't know was deleted, or the API server refused the write, which for the
@@ -48,8 +48,8 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 - **What breaks in tests.** These writes now use an `*unstructured.Unstructured`.
   `pkg/test.MockClient` with `MockScheme` set hands its mocks the unstructured
   object (without `MockScheme`, the typed one as before). An `interceptor.Funcs`
-  that casts the argument of `Get` or `Update` or `SubResourceUpdate` to the typed object
-  panics; a `Get` double must fill an unstructured object too:
+  that casts the argument of `Get`, `Update` or `SubResourceUpdate` to the typed
+  object panics; a `Get` double must fill an unstructured object too:
 
       if u, ok := obj.(*unstructured.Unstructured); ok {
           m, _ := runtime.DefaultUnstructuredConverter.ToUnstructured(stored)
