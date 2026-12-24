@@ -12,6 +12,55 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-24 — v1.36.0: writes keep the fields the Go type doesn't know (#218)
+- **Before you upgrade: the role needs `get`, `list`, `watch` and `update` on
+  every kind** (`patch` is not needed). A write now reads the stored object
+  first. Without `get`, a pass fails with `Forbidden` at its first write, also
+  when the status turns out to be unchanged. Nothing is written, and there is no
+  fallback to the old write, which would bring the silent loss back.
+- **What was wrong.** A controller whose Go type is older than the stored CRD
+  sent the whole typed object whenever only metadata changed: a spec field it
+  didn't know was deleted, or the API server refused the write, which for the
+  finalizer's removal left the object in deletion for good.
+- **What changed.** `resource.UpdateKeepingUnknownFields` reads the stored
+  object and sends only what the caller changed, on top of it. The finalizers
+  (`APIFinalizer`, `MultiNameAPIFinalizer`) and the reconciler's writes of the
+  object (create-pending and its removal, late initialization, the
+  credential-use record's removal) use it. A write that changes nothing sends
+  no `update`.
+  The status write does the same (`UpdateStatusKeepingUnknownFields`) and keeps
+  unknown status fields. If its read fails, the pass fails with `cannot update
+  managed resource status: <the read's error>` and sends nothing.
+- **What isn't kept.** A list the caller changed (finalizers, a slice of
+  structs) is replaced as a whole, so unknown fields inside its items are lost.
+- **Where the extra read goes.** With `WithAPIReader(mgr.GetAPIReader())` to
+  the API server; the reconciler hands that reader to a finalizer and a
+  critical-annotation updater that implement `resource.ReaderAware`. Without
+  it, through the write's own client: live with a manager's default client,
+  cached (and possibly stale) only with `Cache.Unstructured=true`. It costs one
+  more read per write against the client's own rate limit (QPS and Burst).
+- **A conflict stays a conflict.** The read is only compared with the caller's
+  object (`resourceVersion`, UID); nothing is resolved by reading again. The
+  error is the API server's conflict (`IsConflict` is true); test it with
+  `IsConflict` or `errors.As`, not a type assertion. The exception is
+  `UpdateCriticalAnnotations`, which writes on top of the current version as
+  before (with the UID check of v1.35.0).
+- **What breaks in tests.** These writes now use an `*unstructured.Unstructured`.
+  `pkg/test.MockClient` with `MockScheme` set hands its mocks the unstructured
+  object (without `MockScheme`, the typed one as before). An `interceptor.Funcs`
+  that casts the argument of `Get`, `Update` or `SubResourceUpdate` to the typed
+  object panics; a `Get` double must fill an unstructured object too:
+
+      if u, ok := obj.(*unstructured.Unstructured); ok {
+          m, _ := runtime.DefaultUnstructuredConverter.ToUnstructured(stored)
+          u.SetUnstructuredContent(m)
+          return nil
+      }
+
+  A test that counts `Update` calls no longer sees one for a write that changes
+  nothing; a late-initialization test must change a field. A controller-runtime
+  fake client needs no change.
+
 ## 2026-12-24 — usage guide: two traps in a provider's own writes (no release)
 - **docs/usage.md** now says what to avoid when a status field changes on every
   pass (each change is a watch event that overtakes the back-off) and when

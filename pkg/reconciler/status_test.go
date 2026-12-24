@@ -14,6 +14,8 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -128,6 +130,11 @@ func TestStatusConflictNamesItsCause(t *testing.T) {
 		provider func(t *testing.T, s *traceServer) *widgetProvider
 		wantPass error
 		wantMsg  string
+		// wantWrites is how many status writes reach the server. A handler that
+		// wrote without mirroring moved the stored version: the write's own read
+		// finds the conflict and sends nothing. A conflict only the server finds
+		// (here an injected one) is a write the server refuses.
+		wantWrites int
 	}{
 		// oasgen-provider#579's case, row 20 of §2.2: Update wrote and succeeded.
 		"UpdateWroteAndSucceeded": {
@@ -145,6 +152,7 @@ func TestStatusConflictNamesItsCause(t *testing.T) {
 		},
 		// Row 5: Observe failed and the status write conflicted (§2.3's example).
 		"ObserveFailed": {
+			wantWrites: 1,
 			provider: func(t *testing.T, s *traceServer) *widgetProvider {
 				s.faults.status = func(client.Object) error { return conflictErr() }
 				return &widgetProvider{ops: s.ops, observeErr: errBoom}
@@ -188,8 +196,8 @@ func TestStatusConflictNamesItsCause(t *testing.T) {
 				t.Errorf("root status = %v, want Error", root.Status())
 			}
 			// No retry and no merge: one status write, refused.
-			if n := s.ops.count("status") + s.ops.count("status-failed") + s.ops.count("status-rejected"); n != 1 {
-				t.Errorf("status writes = %d (ops %v), want exactly one", n, s.ops.list())
+			if n := s.ops.count("status") + s.ops.count("status-failed") + s.ops.count("status-rejected"); n != tc.wantWrites {
+				t.Errorf("status writes = %d (ops %v), want %d", n, s.ops.list(), tc.wantWrites)
 			}
 		})
 	}
@@ -284,32 +292,114 @@ func TestStatusConflictNoStatusKeyDiffers(t *testing.T) {
 // panics. newTraceReconciler builds on fake.Manager, which embeds a nil
 // manager.Manager, as consumers' tests do (§8.3): a GetAPIReader call on it
 // would panic, so these cases pass only if NewReconciler never makes one.
+// A live reader whose read fails fails the status write itself: the write
+// reads the stored object first, so there is nothing to compare, no conflict to
+// explain and nothing sent.
 func TestStatusConflictWithoutALiveReader(t *testing.T) {
-	cases := map[string]func(*traceServer) []ReconcilerOption{
-		"FakeManagerAndNoOption": func(*traceServer) []ReconcilerOption { return nil },
-		"NilReader":              func(*traceServer) []ReconcilerOption { return []ReconcilerOption{WithAPIReader(nil)} },
-		"ReadFails": func(s *traceServer) []ReconcilerOption {
-			return []ReconcilerOption{WithAPIReader(&liveReader{Reader: s.raw, err: errors.New("connection refused")})}
+	cases := map[string]struct {
+		opts func(*traceServer) []ReconcilerOption
+		// wantText, when set, is the whole error: the read's own, under the status prefix.
+		wantText string
+		notFound bool
+	}{
+		"FakeManagerAndNoOption": {opts: func(*traceServer) []ReconcilerOption { return nil }},
+		"NilReader":              {opts: func(*traceServer) []ReconcilerOption { return []ReconcilerOption{WithAPIReader(nil)} }},
+		"ReadFails": {
+			opts: func(s *traceServer) []ReconcilerOption {
+				return []ReconcilerOption{WithAPIReader(&liveReader{Reader: s.raw, err: errors.New("connection refused")})}
+			},
+			wantText: errUpdateManagedStatus + ": connection refused",
 		},
-		"ObjectGone": func(s *traceServer) []ReconcilerOption {
-			return []ReconcilerOption{WithAPIReader(&liveReader{Reader: s.raw, err: kerrors.NewNotFound(widgetGR, "w")})}
+		"ObjectGone": {
+			opts: func(s *traceServer) []ReconcilerOption {
+				return []ReconcilerOption{WithAPIReader(&liveReader{Reader: s.raw, err: kerrors.NewNotFound(widgetGR, "w")})}
+			},
+			wantText: errUpdateManagedStatus + ": " + kerrors.NewNotFound(widgetGR, "w").Error(),
+			notFound: true,
 		},
 	}
-	for name, opts := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			s := newTraceServer(t, newWidget("w", nil))
 			rv := s.widget("w").GetResourceVersion()
 			p := &widgetProvider{ops: s.ops, updateHook: handlerWrite(t, s, "")}
 
-			_, err := newTraceReconciler(s, p, opts(s)...).Reconcile(context.Background(), reqFor("w"))
+			_, err := newTraceReconciler(s, p, tc.opts(s)...).Reconcile(context.Background(), reqFor("w"))
 
 			if err == nil {
-				t.Fatal("Reconcile returned nil; a status conflict must stay an error")
+				t.Fatal("Reconcile returned nil; a failed status write must stay an error")
 			}
-			if want := plainMessage(conflictText(t, err), rv, ""); err.Error() != want {
-				t.Errorf("error:\n got %v\nwant %q", err, want)
+			if tc.wantText == "" {
+				if want := plainMessage(conflictText(t, err), rv, ""); err.Error() != want {
+					t.Errorf("error:\n got %v\nwant %q", err, want)
+				}
+				return
+			}
+			if err.Error() != tc.wantText {
+				t.Errorf("error:\n got %q\nwant %q", err.Error(), tc.wantText)
+			}
+			if kerrors.IsConflict(err) {
+				t.Errorf("%q claims a conflict: the read failed, nothing was compared", err)
+			}
+			if tc.notFound && !kerrors.IsNotFound(err) {
+				t.Errorf("kerrors.IsNotFound(%q) = false: the NotFound must stay in the chain", err)
+			}
+			if n := s.ops.count("status") + s.ops.count("status-failed") + s.ops.count("status-rejected"); n != 0 {
+				t.Errorf("status writes = %d (ops %v), want none: the read failed first", n, s.ops.list())
 			}
 		})
+	}
+}
+
+// describeLive describes the object the write's own read carried without a
+// request of its own; with none carried it reads once (the control that shows
+// the counter would see a second read).
+func TestDescribeLiveUsesTheCarriedObject(t *testing.T) {
+	s := newTraceServer(t, newWidget("w", nil))
+	reader := &liveReader{Reader: s.raw}
+	r := newTraceReconciler(s, &widgetProvider{ops: s.ops}, WithAPIReader(reader))
+	read := newWidget("w", nil)
+	live := newWidget("w", nil)
+	live.SetResourceVersion("9")
+	live.Status.State = "other"
+	m, err := runtime.DefaultUnstructuredConverter.ToUnstructured(live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	carried := &unstructured.Unstructured{Object: m}
+
+	got := r.describeLive(context.Background(), read, read, carried)
+	if reader.gets != 0 {
+		t.Errorf("live reads = %d with an object carried, want none", reader.gets)
+	}
+	if !strings.Contains(got, "live resourceVersion 9") || !strings.Contains(got, "status keys that differ from the pass's read: [state]") {
+		t.Errorf("description %q does not describe the carried object", got)
+	}
+	_ = r.describeLive(context.Background(), read, read, nil)
+	if reader.gets != 1 {
+		t.Errorf("live reads = %d with none carried, want exactly one", reader.gets)
+	}
+}
+
+// A conflict only the server finds (a writer slipped in between the write's
+// read and its send) costs one more live read, to explain it: two in all, and
+// the message names the live object like the one the write's own read found.
+func TestStatusConflictFoundByTheServerReadsOnceMore(t *testing.T) {
+	s := newTraceServer(t, newWidget("w", nil))
+	s.faults.status = func(client.Object) error { return conflictErr() }
+	p := &widgetProvider{ops: s.ops}
+	reader := &liveReader{Reader: s.raw}
+
+	_, err := newTraceReconciler(s, p, WithAPIReader(reader)).Reconcile(context.Background(), reqFor("w"))
+
+	if !kerrors.IsConflict(err) {
+		t.Fatalf("Reconcile = %v, want the conflict", err)
+	}
+	if reader.gets != 2 {
+		t.Errorf("live reads = %d, want 2: the write's own, and one to explain a conflict only the server found", reader.gets)
+	}
+	if want := "; live resourceVersion " + s.widget("w").GetResourceVersion(); !strings.Contains(err.Error(), want) {
+		t.Errorf("error %q lacks %q", err, want)
 	}
 }
 
@@ -367,9 +457,9 @@ func TestStatusWriteAfterAHandlerWrite(t *testing.T) {
 }
 
 // Every status write goes through writeStatus, so every one names the cause on
-// a conflict: reconciler.go makes exactly one Status() call, inside it, and
-// deferReconcile (ratelimit.go) makes none and writes through the function
-// it's given.
+// a conflict: reconciler.go makes exactly one call of updateStatus (the status
+// write), inside it, and deferReconcile (ratelimit.go) makes none and writes
+// through the function it's given.
 func TestStatusWritesGoThroughWriteStatus(t *testing.T) {
 	statusCalls := func(file string) (calls []token.Position, inWriteStatus int) {
 		fset := token.NewFileSet()
@@ -382,7 +472,7 @@ func TestStatusWritesGoThroughWriteStatus(t *testing.T) {
 				if id, ok := as.Lhs[0].(*ast.Ident); ok && id.Name == "writeStatus" {
 					ast.Inspect(as, func(x ast.Node) bool {
 						if c, ok := x.(*ast.CallExpr); ok {
-							if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "Status" {
+							if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "updateStatus" {
 								inWriteStatus++
 							}
 						}
@@ -391,7 +481,7 @@ func TestStatusWritesGoThroughWriteStatus(t *testing.T) {
 				}
 			}
 			if c, ok := n.(*ast.CallExpr); ok {
-				if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "Status" {
+				if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "updateStatus" {
 					calls = append(calls, fset.Position(c.Pos()))
 				}
 			}
@@ -402,10 +492,10 @@ func TestStatusWritesGoThroughWriteStatus(t *testing.T) {
 
 	calls, in := statusCalls("reconciler.go")
 	if len(calls) != 1 || in != 1 {
-		t.Errorf("reconciler.go: Status() calls at %v, %d of them in writeStatus; want exactly one, in writeStatus", calls, in)
+		t.Errorf("reconciler.go: updateStatus calls at %v, %d of them in writeStatus; want exactly one, in writeStatus", calls, in)
 	}
 	if calls, _ := statusCalls("ratelimit.go"); len(calls) != 0 {
-		t.Errorf("ratelimit.go: Status() calls at %v; want none, deferReconcile writes through writeStatus", calls)
+		t.Errorf("ratelimit.go: updateStatus calls at %v; want none, deferReconcile writes through writeStatus", calls)
 	}
 }
 
@@ -452,7 +542,7 @@ func TestNewestManagedFields(t *testing.T) {
 func TestStatusConflictIsStillAnAPIError(t *testing.T) {
 	conflict := conflictErr()
 	errBoom := errors.New("boom")
-	err := (&Reconciler{}).statusConflict(context.Background(), newWidget("w", nil), nil, conflict, errBoom)
+	err := (&Reconciler{}).statusConflict(context.Background(), newWidget("w", nil), nil, conflict, nil, errBoom)
 
 	for name, e := range map[string]error{"Bare": err, "Wrapped": fmt.Errorf("outer: %w", err)} {
 		if !resource.IsAPIErrorWrapped(e) {

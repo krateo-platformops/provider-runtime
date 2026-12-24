@@ -12,9 +12,11 @@ import (
 
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/krateo-platformops/provider-runtime/internal/objdecode"
 	"github.com/krateo-platformops/provider-runtime/pkg/resource"
 )
 
@@ -86,10 +88,10 @@ func (e *statusConflictError) Status() metav1.Status {
 // reader, it reads the object once and describes it against read, the object
 // as the pass read it. Nothing is decided from that read: a failed one, or
 // none, gives the plain message.
-func (r *Reconciler) statusConflict(ctx context.Context, managed, read resource.Managed, conflict, passErr error) error {
+func (r *Reconciler) statusConflict(ctx context.Context, managed, read resource.Managed, conflict error, carried *unstructured.Unstructured, passErr error) error {
 	return &statusConflictError{
 		version:  managed.GetResourceVersion(),
-		live:     r.describeLive(ctx, managed, read),
+		live:     r.describeLive(ctx, managed, read, carried),
 		conflict: conflict,
 		pass:     passErr,
 	}
@@ -100,12 +102,17 @@ func (r *Reconciler) statusConflict(ctx context.Context, managed, read resource.
 // status write doesn't), the top-level status keys that differ, and the newest
 // managedFields entry, labelled as a hint. It returns "" when there's no live
 // reader or the read fails.
-func (r *Reconciler) describeLive(ctx context.Context, managed, read resource.Managed) string {
+func (r *Reconciler) describeLive(ctx context.Context, managed, read resource.Managed, carried *unstructured.Unstructured) string {
 	if r.apiReader == nil {
 		return ""
 	}
 	live := r.newManaged()
-	if err := r.apiReader.Get(ctx, client.ObjectKeyFromObject(managed), live); err != nil {
+	if carried != nil {
+		// The write found the conflict itself, from this live read: no second request.
+		if err := objdecode.ReplaceWith(live, carried); err != nil {
+			return ""
+		}
+	} else if err := r.apiReader.Get(ctx, client.ObjectKeyFromObject(managed), live); err != nil {
 		return ""
 	}
 	parts := []string{fmt.Sprintf("live resourceVersion %s and generation %d (the pass's generation %d)",

@@ -346,8 +346,12 @@ func (c *MockClient) RESTMapper() meta.RESTMapper {
 	return nil
 }
 
-// Scheme calls MockClient's MockScheme function
+// Scheme calls MockClient's MockScheme function, or returns nil if it isn't
+// set, as in a MockClient literal that sets only the functions a test needs.
 func (c *MockClient) Scheme() *runtime.Scheme {
+	if c.MockScheme == nil {
+		return nil
+	}
 	return c.MockScheme()
 }
 

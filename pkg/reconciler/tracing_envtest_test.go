@@ -10,6 +10,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -198,6 +200,18 @@ func TestTracingEnvtestStaleCache(t *testing.T) {
 	staleClient := interceptor.NewClient(traceClient, interceptor.Funcs{
 		Get: func(ctx context.Context, c client.WithWatch, k client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
 			if k == key {
+				// The runtime reads the object typed, and again unstructured before
+				// a write: both see the stale copy.
+				if u, ok := obj.(*unstructured.Unstructured); ok {
+					m, err := runtime.DefaultUnstructuredConverter.ToUnstructured(stale.DeepCopyObject())
+					if err != nil {
+						return err
+					}
+					gvk := u.GroupVersionKind()
+					u.SetUnstructuredContent(m)
+					u.SetGroupVersionKind(gvk)
+					return nil
+				}
 				*obj.(*Widget) = *stale.DeepCopyObject().(*Widget)
 				return nil
 			}

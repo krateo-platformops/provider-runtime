@@ -174,9 +174,8 @@ const annotationVersionMoved = "reconcilertest.krateo.io/version-moved"
 // Re-reading the object into mg itself, for example with kube.Get(ctx, key,
 // mg) inside RetryOnConflict, also fails this check, on purpose. Re-read into
 // a copy instead, and copy back onto mg only after the write succeeded: a
-// re-read into mg drops the pass's own in-memory status, and on the REST
-// client the Get decodes into mg without zeroing it, so it merges the stored
-// object into mg rather than replacing it.
+// re-read into mg replaces the pass's own in-memory status with the stored
+// one.
 //
 // The helper's annotation, reconcilertest.krateo.io/version-moved, and the
 // version its write moved to stay on the stored object after it returns. It
@@ -229,17 +228,17 @@ func AssertFailedWriteLeavesManaged(t testing.TB, ctx context.Context, kube clie
 		t.Errorf("the method's write failed, but mg's resourceVersion changed from %q to %q (%q is stored): "+
 			"copy a written resourceVersion onto mg only after the write succeeded (see reconciler.ExternalClient). "+
 			"Re-reading into mg itself, for example inside RetryOnConflict, also does this: re-read into a copy, and copy back "+
-			"only after success, because a re-read into mg drops the pass's in-memory status and, on the REST client, "+
-			"merges the stored object into mg rather than replacing it",
+			"only after success, because a re-read into mg replaces the pass's in-memory status with the stored one",
 			want, got, moved)
 	}
 	return err
 }
 
 // stored reads key from kube into a new, zero object of mg's type. Not a copy
-// of mg: a decoder that doesn't zero its target, as the REST client's JSON
-// decoding doesn't, would keep mg's value of a field the stored object omits,
-// and a field the method cleared would look unchanged.
+// of mg: a client whose decoder doesn't zero its target (controller-runtime's
+// REST client does zero it, but a consumer's own double may not) would keep
+// mg's value of a field the stored object omits, and a field the method
+// cleared would look unchanged.
 func stored(t testing.TB, ctx context.Context, kube client.Client, key client.ObjectKey, mg resource.Managed, when string) (client.Object, bool) {
 	t.Helper()
 	ty := reflect.TypeOf(mg)

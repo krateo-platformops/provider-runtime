@@ -74,10 +74,11 @@ func storedThing(t *testing.T) (client.Client, *Thing) {
 	return storedThingWith(t, "", false)
 }
 
-// storedThingWith stores a Thing whose status carries note. With restDecoding,
-// the client's Get decodes JSON into the target without zeroing it first, as
-// the REST client does: a field the stored object omits keeps the target's
-// value. controller-runtime's fake client zeroes it.
+// storedThingWith stores a Thing whose status carries note. With restDecoding
+// (a name from before it was checked: controller-runtime's own clients zero the
+// target), the client's Get is a double that decodes JSON into the target
+// without zeroing it first, as a consumer's own client may: a field the stored
+// object omits keeps the target's value.
 func storedThingWith(t *testing.T, note string, restDecoding bool) (client.Client, *Thing) {
 	t.Helper()
 	s := runtime.NewScheme()
@@ -277,9 +278,9 @@ func TestAssertLeavesManagedCurrent(t *testing.T) {
 }
 
 // A method that clears a status field on a copy and mirrors only the version
-// is caught on a client that decodes as the REST client does, without zeroing
-// the target: the helper reads the stored object into a zero object, not into
-// a copy of mg, which would keep mg's stale value of the cleared field.
+// is caught on a client whose Get does not zero its target (a double, as in
+// storedThingWith): the helper reads the stored object into a zero object, not
+// into a copy of mg, which would keep mg's stale value of the cleared field.
 func TestAssertLeavesManagedCurrentCatchesAClearedField(t *testing.T) {
 	ctx := context.Background()
 	kube, mg := storedThingWith(t, "old", true)

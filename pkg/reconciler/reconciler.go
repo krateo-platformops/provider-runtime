@@ -16,6 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	prv1 "github.com/krateo-platformops/provider-runtime/apis/common/v1"
+	"github.com/krateo-platformops/provider-runtime/internal/liveconflict"
 	"github.com/krateo-platformops/provider-runtime/pkg/credentialuse"
 	"github.com/krateo-platformops/provider-runtime/pkg/errors"
 	"github.com/krateo-platformops/provider-runtime/pkg/logging"
@@ -26,6 +27,7 @@ import (
 
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 const (
@@ -886,7 +888,16 @@ func WithThrottledRecorder(er event.Recorder) ReconcilerOption {
 }
 
 // WithAPIReader gives the Reconciler a reader that reads the API server live,
-// such as mgr.GetAPIReader(). It's used for one thing: when a status write
+// such as mgr.GetAPIReader(). It's used for two things. First, the live read
+// before each write of the object's metadata or spec (the create-pending
+// marker and its removal, late initialization, the credential-use record's
+// removal, and, passed on to a finalizer or critical-annotation updater that
+// implements resource.ReaderAware and has no reader of its own, the
+// finalizer and the critical annotations): see
+// resource.UpdateKeepingUnknownFields. Without a reader that read goes
+// through the Reconciler's client, which is live with a manager's default
+// client but starts an unstructured informer, and can be stale, when the
+// client was built with Cache.Unstructured=true. Second, when a status write
 // conflicts, the Reconciler reads the object once through it and adds to the
 // error the live resourceVersion and generation, the top-level status keys
 // that differ from the pass's read, and the newest managedFields entry, as a
@@ -986,11 +997,37 @@ func NewReconciler(m manager.Manager, of resource.ManagedKind, o ...ReconcilerOp
 		r.throttledRecorder = r.record
 	}
 
+	// The live reader reaches the writers that read before they write
+	// (resource.ReaderAware), unless they were given one of their own.
+	if r.apiReader != nil {
+		for _, w := range []any{r.managed.Finalizer, r.managed.CriticalAnnotationUpdater} {
+			if ra, ok := w.(resource.ReaderAware); ok {
+				ra.SetAPIReader(r.apiReader)
+			}
+		}
+	}
+
 	// Credential-use, once every option is in: it needs the connecter, the
 	// finalizer, the metrics, the timeout and the poll interval (§7.5).
 	r.setupCredentialUse(m, schema.GroupVersionKind(of))
 
 	return r
+}
+
+// update writes the managed resource's metadata and spec with
+// resource.UpdateKeepingUnknownFields: what the Go type of the managed
+// resource doesn't know survives. The live read before the write goes through
+// the reader of WithAPIReader, or through the client without one.
+func (r *Reconciler) update(ctx context.Context, managed resource.Managed) error {
+	return resource.UpdateKeepingUnknownFields(ctx, r.client, r.apiReader, managed)
+}
+
+// updateStatus writes the managed resource's status with
+// resource.UpdateStatusKeepingUnknownFields: a status field the Go type of the
+// managed resource doesn't know survives, and a pass whose status is what is
+// stored sends no write, only the read.
+func (r *Reconciler) updateStatus(ctx context.Context, managed resource.Managed) error {
+	return resource.UpdateStatusKeepingUnknownFields(ctx, r.client, r.apiReader, managed)
 }
 
 // Reconcile a managed resource with an external resource.
@@ -1185,14 +1222,22 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		}
 		refusedSynced(managed, start, cup.refused)
 		started := time.Now()
-		err := r.client.Status().Update(ctx, managed)
+		err := r.updateStatus(ctx, managed)
 		r.recordStatusUpdate(ctx, started, err)
 		if err == nil {
 			return nil
 		}
+		// The write's own conflict carries the object it read; the reconciler takes
+		// it out and goes on with the plain API conflict, so the error keeps its
+		// type, its wrapping and its tracing as before.
+		var live *unstructured.Unstructured
+		var carried *liveconflict.Error
+		if errors.As(err, &carried) {
+			live, err = carried.Live, carried.StatusError
+		}
 		if kerrors.IsConflict(err) {
 			pass.conflict(tracing.StepStatus)
-			return r.statusConflict(ctx, managed, read, err, passErr)
+			return r.statusConflict(ctx, managed, read, err, live, passErr)
 		}
 		return errors.Wrap(err, errUpdateManagedStatus)
 	}
@@ -1549,7 +1594,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 			// removed locally is restored by the re-Get and written straight back. It can add and
 			// overwrite; it cannot delete. Using it here would leave the marker in place and the
 			// resource wedged exactly as before, with nothing failing to indicate it.
-			if err := r.client.Update(ctx, managed); err != nil {
+			if err := r.update(ctx, managed); err != nil {
 				if kerrors.IsConflict(err) {
 					// Someone else wrote first; re-read and retry rather than fight over it.
 					pass.conflict(tracing.StepHandshake)
@@ -1738,7 +1783,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		// don't use the CriticalAnnotationUpdater because we _want_ the
 		// update to fail if we get a 409 due to a stale version.
 		meta.SetExternalCreatePending(managed, time.Now())
-		if err := r.client.Update(ctx, managed); err != nil {
+		if err := r.update(ctx, managed); err != nil {
 			if kerrors.IsConflict(err) {
 				log.Debug("Cannot update managed resource: conflict, requeueing", "error", err)
 				pass.conflict(tracing.StepCreatePending)
@@ -1872,7 +1917,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		// This is usually tolerable because the update will implicitly requeue
 		// an immediate reconcile which should re-observe the external resource
 		// and persist its status.
-		if err := r.client.Update(ctx, managed); err != nil {
+		if err := r.update(ctx, managed); err != nil {
 			// A conflict is transient: someone else wrote the object first. Requeue promptly and
 			// late-initialize again from a fresh read, as every other write to the managed resource
 			// does, rather than report a ReconcileError and wait out error backoff.
