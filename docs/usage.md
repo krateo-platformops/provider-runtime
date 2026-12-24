@@ -555,6 +555,85 @@ sends one per pass, often with an audit record at the other end. Let `Delete`
 recognise that the deletion is already under way (from what `Observe` read, or
 by a lookup) and return without sending it again.
 
+## Going back to an earlier release: the managed finalizer
+
+Since v1.28.0 the runtime puts `managedresource.krateo.io/finalizer` on a
+managed resource and swaps the old name, `finalizer.managedresource.krateo.io`,
+for it. A release older than v1.27.0 knows only the old name. If you go back to
+one of them, a deletion hangs. Nothing is shown when it does.
+
+**What was measured.** A small provider with one kind, built from the same code
+against v1.8.2, v1.27.0 and v1.36.0, on a real API server 1.36.2. The external
+resource is an entry in a ConfigMap, so its deletion is visible. Each way runs
+three versions in turn. Four objects per way: one live from the first version,
+one created under the second, one whose deletion is requested while no
+controller runs, and one whose deletion started under the second version and
+was refused by the external system until a switch was set. The last version
+handles the deletions.
+
+| Way | Versions in order | Deletions under the last version |
+|---|---|---|
+| 1 | v1.8.2, v1.36.0, v1.8.2 | **All four hang** in `Terminating`, with `managedresource.krateo.io/finalizer` still on them. The external entry is already gone. |
+| 2 | v1.8.2, v1.36.0, v1.27.0 | All four are gone in about a second. |
+| 3 | v1.8.2, v1.27.0, v1.8.2 | All four are gone. v1.27.0 never writes the new name. |
+| 4 | v1.8.2, v1.36.0 with the recipe below, v1.8.2 | All four are gone. The objects keep the old name. |
+| 5 | v1.8.2, recipe, v1.36.0 without it, recipe | All five are gone. v1.36.0 swapped the names; the recipe removes either. |
+| 6 | the manual patch on the four objects of way 1 | All four are gone at once. |
+
+In way 1, v1.8.2 reconciles the live objects and adds the old name beside the
+new one. It does not help: a deletion removes the old name only, and the new one
+stays. In every way, after the objects settled, no object's `resourceVersion`
+changed over 15 seconds (39 observations): nothing writes at rest.
+
+**The hang shows no error.** The object has a `deletionTimestamp` and the
+runtime's finalizer, and no event or error says why. The old release even logs
+that it deleted the resource. The external resource is already gone. Check this
+in the external system before you patch.
+
+**To free one object.** Read it first:
+
+```
+kubectl get <kind> <name> -n <namespace> -o jsonpath='{.metadata.deletionTimestamp}{"\n"}{.metadata.finalizers}{"\n"}'
+```
+
+If it is deleting, and the external resource is gone, write back the finalizers
+that aren't the runtime's (the patch replaces the whole list):
+
+```
+kubectl patch <kind> <name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":["<another controller's finalizer>"]}}'
+```
+
+Use `{"metadata":{"finalizers":null}}` when the runtime's is the only one.
+
+**The recipe, for one release.** If you take a provider from a release before
+v1.27.0 to v1.28.0 or later, and may have to come back, set this in the first
+release:
+
+```go
+reconciler.WithFinalizer(resource.NewMultiNameAPIFinalizer(mgr.GetClient(),
+    reconciler.FinalizerName, reconciler.QualifiedFinalizerName))
+```
+
+It adds the old name, accepts both and removes both. No object carries the new
+name, so going back to v1.8.2 hangs nothing (way 4). The API server keeps
+warning about the old name on every write, as before.
+
+- **When to remove it.** In a later release, once you will not go back past
+  v1.27.0. The default then swaps each live object to the new name on its first
+  pass.
+- **After you remove it.** Going back past v1.27.0 hangs again (way 1). Going
+  back to a release that has the recipe is clean (way 5).
+- **Objects that already carry the new name** are not given the old one by the
+  recipe: after a pass of the default finalizer they keep the new name (way 5).
+  That a release before v1.27.0 hangs on them follows from way 1 and the code;
+  it was not measured with the recipe in between.
+
+**Not measured.** A cluster with several replicas, or a change of leader, while
+the update runs: the old release adds its name and the new one swaps it, one
+write per pass, until one of them is gone. Versions between the three. That
+v1.27.0 accepts both names and v1.28.0 is the first that swaps is read from the
+code and the [log](./log.md), not measured. One API server version (1.36.2).
+
 ## Credential use
 
 `pkg/credentialuse` and the reconciler's adapter hold the Secrets, and the

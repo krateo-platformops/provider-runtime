@@ -12,6 +12,21 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-24 — usage guide: going back to an earlier release, the managed finalizer (no release)
+- **docs/usage.md** has a new section with what was measured: a provider moved
+  between v1.8.2, v1.27.0 and v1.36.0 on an API server 1.36.2, in six ways. Going
+  back from v1.36.0 to v1.8.2 leaves every deletion hanging, with no error and
+  with the external resource already gone; going back to v1.27.0 is clean. The
+  section has the check and the manual patch, and a recipe for one release
+  (`NewMultiNameAPIFinalizer` with the old name) that makes going back clean.
+  It also says what was not measured: several replicas or a change of leader
+  during the update, and the versions between the three.
+- **Two sentences were wrong and are corrected**, in the design note and in the
+  v1.27.0 and v1.28.0 entries below: an old release does not repair a live
+  object by adding the old name. The object then carries both names, and the old
+  release's remove strips only its own, so the deletion hangs all the same.
+- Nothing in the code changed.
+
 ## 2026-12-24 — v1.36.0: writes keep the fields the Go type doesn't know (#218)
 - **Before you upgrade: the role needs `get`, `list`, `watch` and `update` on
   every kind** (`patch` is not needed). A write now reads the stored object
@@ -635,10 +650,10 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   name as the control).
 - **Don't skip v1.27.0, and don't roll back past it.** A release before v1.27.0
   can't remove the new name, so after such a rollback a deletion of an object
-  that carries only the new name hangs in `Terminating`, with no event and no
-  error. Two pods of v1.25.0 and v1.28.0 running together also write against
-  each other, one write per pass, until one is gone (the old one adds its name,
-  the new one swaps it). To clear a stuck deletion, read the object's
+  that carries the new name (alone or beside the old one) hangs in
+  `Terminating`, with no event and no error. Two pods of v1.25.0 and v1.28.0
+  running together also write against each other, one write per pass, until one
+  is gone (the old one adds its name, the new one swaps it). To clear a stuck deletion, read the object's
   finalizers, then write back those that aren't the runtime's:
   `kubectl get <kind> <name> -n <namespace> -o jsonpath='{.metadata.finalizers}'`,
   then
@@ -681,9 +696,11 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 - **Take v1.27.0 before v1.28.0.** v1.28.0 will add the new name, and swap the
   old one for it on live objects. A release that doesn't know the new name
   can't remove it, so after a rollback past v1.27.0 a deletion of an object
-  that carries only the new name hangs in `Terminating`, with no event and no
-  error. Don't go from v1.25.0 or v1.26.0 straight to v1.28.0, and don't roll
-  v1.28.0 back past v1.27.0. If an object is stuck, clear it with
+  that carries the new name hangs in `Terminating`, with no event and no
+  error. That holds for an object that carries both names too: the old release
+  adds the old name back on a live pass, and removes only that one. Don't go
+  from v1.25.0 or v1.26.0 straight to v1.28.0, and don't roll v1.28.0 back past
+  v1.27.0. If an object is stuck, clear it with
   `kubectl patch <kind> <name> --type=merge -p '{"metadata":{"finalizers":null}}'`
   (it drops every finalizer on the object: list them first, and keep another
   controller's).
