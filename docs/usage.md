@@ -600,7 +600,7 @@ If it is deleting, and the external resource is gone, write back the finalizers
 that aren't the runtime's (the patch replaces the whole list):
 
 ```
-kubectl patch <kind> <name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":["<another controller's finalizer>"]}}'
+kubectl patch <kind> <name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":["<finalizer-to-keep>"]}}'
 ```
 
 Use `{"metadata":{"finalizers":null}}` when the runtime's is the only one.

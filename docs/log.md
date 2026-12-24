@@ -657,7 +657,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   finalizers, then write back those that aren't the runtime's:
   `kubectl get <kind> <name> -n <namespace> -o jsonpath='{.metadata.finalizers}'`,
   then
-  `kubectl patch <kind> <name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":["<another controller's finalizer>"]}}'`,
+  `kubectl patch <kind> <name> -n <namespace> --type=merge -p '{"metadata":{"finalizers":["<finalizer-to-keep>"]}}'`,
   or `-p '{"metadata":{"finalizers":null}}'` when it has no other. The merge
   patch replaces the whole list.
 - **Move code that touches the runtime's finalizer.** Grep a provider for all
