@@ -12,6 +12,32 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-24 — test helper for controller-runtime's fake client: typed status writes (no release)
+- **What was wrong in the v1.36.0 entry.** It says a controller-runtime fake
+  client needs no change. That holds for the writes of the object, not for the
+  status write in one case. Measured with controller-runtime v0.25.2, with
+  its default tracker and with client-go's: after a status write of the
+  runtime, which is unstructured, a typed `List` fails with `can't assign or
+  convert unstructured.Unstructured into <Kind>` when the stored object has no
+  TypeMeta. That is so when it was given as a struct literal (`WithObjects`; with
+  client-go's tracker also `Create`, with the default one a typed `Create` does
+  not lead to it) and nothing of the runtime wrote it before, or when the last write
+  of the object was a typed `Update`, whatever the fixture had. A write of the
+  object by the runtime (a finalizer) gives it the TypeMeta until the next
+  typed `Update`; a typed status write or a typed `Patch` changes nothing. So
+  setting the TypeMeta of the fixtures is not enough. The cause is in the fake
+  client, which on a status update rebuilds the object from the stored one and
+  loses apiVersion and kind; a plain unstructured `Status().Update` does the
+  same. A real API server is not affected as far as the code shows (read, not
+  measured).
+- **The remedy: `test.TypedStatusWrites(fakeClient)`** in `pkg/test`. It hands
+  the fake client the Go type for a status write of an unstructured object and
+  puts the answer back, so nothing changes for the caller. Everything else goes
+  through. The comment says how to put it together with your own
+  `interceptor.Funcs`. Its tests keep the red control: when controller-runtime
+  fixes this, they say the helper is no longer needed.
+- Nothing else in the code changed.
+
 ## 2026-12-24 — usage guide: going back to an earlier release, the managed finalizer (no release)
 - **docs/usage.md** has a new section with what was measured: a provider moved
   between v1.8.2, v1.27.0 and v1.36.0 on an API server 1.36.2, in six ways. Going
@@ -74,7 +100,8 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
   A test that counts `Update` calls no longer sees one for a write that changes
   nothing; a late-initialization test must change a field. A controller-runtime
-  fake client needs no change.
+  fake client needs no change for the writes of the object, but see the entry
+  of 2026-12-24 above (test helper for the fake client) for the status write.
 
 ## 2026-12-24 — usage guide: two traps in a provider's own writes (no release)
 - **docs/usage.md** now says what to avoid when a status field changes on every
