@@ -1039,9 +1039,10 @@ fixes this makes them fail with a message that the wrapper may no longer be
 needed. A real API server is not affected as far as the code shows (read, not
 measured).
 
-**The fake bumps resourceVersion on an update that changes nothing.** So an
-unchanged `resourceVersion` is no test for "nothing was written", and a changed
-one is no proof of a change (read in the code, not measured):
+**The fake bumps resourceVersion on an update that changes nothing.** So with
+its default tracker a changed `resourceVersion` is no proof of a change, and
+with client-go's tracker an unchanged one is no proof that nothing was written
+(read in the code, not measured):
 
 | Where | An `Update` that changes nothing |
 |---|---|
