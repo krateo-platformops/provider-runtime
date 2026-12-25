@@ -72,7 +72,7 @@ func statusRows() map[string]statusRow {
 			widget:   func() *Widget { return deletedWidget(ann(meta.AnnotationKeyDeletionPolicy, meta.DeletionPolicyOrphan)) },
 			provider: plain,
 			options:  finalizerFails(nil, errRowBoom),
-			pass:     errUpdateManagedStatus + ": boom", boom: true,
+			pass:     errUpdateManagedStatus + ": " + enteredText(errRowBoom), boom: true,
 		},
 		"03Deferred": {
 			widget: fresh,
@@ -90,12 +90,12 @@ func statusRows() map[string]statusRow {
 		"04ConnectFailed": {
 			widget:   fresh,
 			provider: func(s *traceServer) *widgetProvider { return &widgetProvider{ops: s.ops, connectErr: errRowBoom} },
-			pass:     errReconcileConnect + ": boom", boom: true,
+			pass:     errReconcileConnect + ": " + enteredText(errRowBoom), boom: true,
 		},
 		"05ObserveFailed": {
 			widget:   fresh,
 			provider: func(s *traceServer) *widgetProvider { return &widgetProvider{ops: s.ops, observeErr: errRowBoom} },
-			pass:     errReconcileObserve + ": boom", boom: true,
+			pass:     errReconcileObserve + ": " + enteredText(errRowBoom), boom: true,
 		},
 		"06UnresolvedCreateInsideItsWindow": {
 			widget: func() *Widget {
@@ -116,7 +116,7 @@ func statusRows() map[string]statusRow {
 		"08DeleteFailed": {
 			widget:   func() *Widget { return deletedWidget(nil) },
 			provider: func(s *traceServer) *widgetProvider { return &widgetProvider{ops: s.ops, deleteErr: errRowBoom} },
-			pass:     errReconcileDelete + ": boom", boom: true,
+			pass:     errReconcileDelete + ": " + enteredText(errRowBoom), boom: true,
 		},
 		"09DeleteRequested": {
 			widget:   func() *Widget { return deletedWidget(nil) },
@@ -126,13 +126,13 @@ func statusRows() map[string]statusRow {
 			widget:   func() *Widget { return deletedWidget(nil) },
 			provider: absent,
 			options:  finalizerFails(nil, errRowBoom),
-			pass:     errUpdateManagedStatus + ": boom", boom: true,
+			pass:     errUpdateManagedStatus + ": " + enteredText(errRowBoom), boom: true,
 		},
 		"11FinalizerAddFailed": {
 			widget:   fresh,
 			provider: plain,
 			options:  finalizerFails(errRowBoom, nil),
-			pass:     errCreateIncomplete + ": boom", boom: true,
+			pass:     errCreateIncomplete + ": " + enteredText(errRowBoom), boom: true,
 		},
 		"12CreatePendingFailed": {
 			widget: fresh,
@@ -140,14 +140,14 @@ func statusRows() map[string]statusRow {
 				s.faults.update = func(client.Object) error { return forbiddenErr() }
 				return absent(s)
 			},
-			pass: errUpdateManaged + ": " + forbiddenErr().Error(),
+			pass: errUpdateManaged + ": " + ownWidgetText(forbiddenErr(), "update"),
 		},
 		"13CreateFailed": {
 			widget: fresh,
 			provider: func(s *traceServer) *widgetProvider {
 				return &widgetProvider{ops: s.ops, exists: func(*Widget) bool { return false }, createErr: errRowBoom}
 			},
-			pass: errReconcileCreate + ": boom", boom: true,
+			pass: errReconcileCreate + ": " + enteredText(errRowBoom), boom: true,
 		},
 		"14CriticalAnnotationsFailed": {
 			widget:   fresh,
@@ -155,7 +155,7 @@ func statusRows() map[string]statusRow {
 			options: func(*testing.T) []ReconcilerOption {
 				return []ReconcilerOption{WithCriticalAnnotationUpdater(CriticalAnnotationUpdateFn(func(context.Context, client.Object) error { return errRowBoom }))}
 			},
-			pass: errUpdateManagedAnnotations + ": boom", boom: true,
+			pass: errUpdateManagedAnnotations + ": " + enteredText(errRowBoom), boom: true,
 		},
 		"15CreateRequested": {
 			widget:   fresh,
@@ -173,7 +173,7 @@ func statusRows() map[string]statusRow {
 				s.faults.update = func(client.Object) error { return forbiddenErr() }
 				return &widgetProvider{ops: s.ops, lateInit: true, observeHook: lateInitField}
 			},
-			pass: errUpdateManaged + ": " + forbiddenErr().Error(),
+			pass: errUpdateManaged + ": " + ownWidgetText(forbiddenErr(), "update"),
 		},
 		"17UpToDate": {
 			widget:   func() *Widget { return initialized(newWidget("w", nil)) },
@@ -188,7 +188,7 @@ func statusRows() map[string]statusRow {
 		"19UpdateFailed": {
 			widget:   fresh,
 			provider: func(s *traceServer) *widgetProvider { return &widgetProvider{ops: s.ops, updateErr: errRowBoom} },
-			pass:     errReconcileUpdate + ": boom", boom: true,
+			pass:     errReconcileUpdate + ": " + enteredText(errRowBoom), boom: true,
 		},
 		"20UpdateRequested": {
 			widget:   fresh,
@@ -201,7 +201,7 @@ func statusRows() map[string]statusRow {
 			widget:   fresh,
 			provider: plain,
 			world:    cuRowWorld(func(resource.Managed) ([]credentialuse.Ref, error) { return nil, errRowBoom }, nil),
-			pass:     "credential-use: naming the refs of demo/w: boom", boom: true,
+			pass:     enteredText(errRowBoom), boom: true,
 		},
 		"22CredentialUseBeforeEstablishFailed": {
 			widget:   fresh,
@@ -220,7 +220,7 @@ func statusRows() map[string]statusRow {
 					return nil
 				}
 			}),
-			pass: "credential-use: checking /Secret/demo/creds before establishing: boom", boom: true,
+			pass: enteredText(errRowBoom), boom: true,
 		},
 	}
 }

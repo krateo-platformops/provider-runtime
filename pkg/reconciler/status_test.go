@@ -7,6 +7,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -106,18 +107,18 @@ func plainMessage(conflict, rv, passErr string) string {
 	return m
 }
 
-// conflictText is the API server's text of the conflict err carries. It must
-// name the object, so a search for it, or for the API server's wording, finds
-// the error.
+// conflictText is the public text of the conflict err carries: the object it
+// was about and the API server's answer, not its wording.
 func conflictText(t *testing.T, err error) string {
 	t.Helper()
 	var st kerrors.APIStatus
 	if !errors.As(err, &st) || st.Status().Reason != metav1.StatusReasonConflict {
 		t.Fatalf("%v carries no conflict", err)
 	}
-	text := st.Status().Message
-	if !strings.Contains(text, "Operation cannot be fulfilled on") || !strings.Contains(text, `"w"`) {
-		t.Errorf("conflict text %q isn't the API server's conflict on the object", text)
+	// The text of the runtime's own request about the widget: it shows the code and reason of the conflict.
+	text := ownWidgetText(&kerrors.StatusError{ErrStatus: st.Status()}, "update-status")
+	if !strings.Contains(text, "update-status Widget demo/w") || !strings.Contains(text, "409 Conflict") {
+		t.Errorf("conflict text %q doesn't name the object and the answer", text)
 	}
 	return text
 }
@@ -148,7 +149,7 @@ func TestStatusConflictNamesItsCause(t *testing.T) {
 				return &widgetProvider{ops: s.ops, updateHook: handlerWrite(t, s, ""), updateErr: errBoom}
 			},
 			wantPass: errBoom,
-			wantMsg:  errReconcileUpdate + ": boom",
+			wantMsg:  errReconcileUpdate + ": " + enteredText(errBoom),
 		},
 		// Row 5: Observe failed and the status write conflicted (§2.3's example).
 		"ObserveFailed": {
@@ -158,7 +159,7 @@ func TestStatusConflictNamesItsCause(t *testing.T) {
 				return &widgetProvider{ops: s.ops, observeErr: errBoom}
 			},
 			wantPass: errBoom,
-			wantMsg:  errReconcileObserve + ": boom",
+			wantMsg:  errReconcileObserve + ": " + enteredText(errBoom),
 		},
 	}
 
@@ -252,7 +253,7 @@ func TestStatusConflictReadsTheLiveObject(t *testing.T) {
 		", status keys that differ from the pass's read: [state]" +
 		`, newest managedFields entry (a hint, not proof of who wrote): manager "my-provider", Update of status, at 2026-11-11T10:00:05Z`
 	msg := err.Error()
-	if want := "; " + live + "; pass error: " + errReconcileUpdate + ": boom"; !strings.HasSuffix(msg, want) {
+	if want := "; " + live + "; pass error: " + errReconcileUpdate + ": " + enteredText(errBoom); !strings.HasSuffix(msg, want) {
 		t.Errorf("error:\n got %q\nwant it to end with %q", msg, want)
 	}
 	if !kerrors.IsConflict(err) || !errors.Is(err, errBoom) {
@@ -308,13 +309,13 @@ func TestStatusConflictWithoutALiveReader(t *testing.T) {
 			opts: func(s *traceServer) []ReconcilerOption {
 				return []ReconcilerOption{WithAPIReader(&liveReader{Reader: s.raw, err: errors.New("connection refused")})}
 			},
-			wantText: errUpdateManagedStatus + ": connection refused",
+			wantText: errUpdateManagedStatus + ": " + ownWidgetText(errors.New("connection refused"), "update-status"),
 		},
 		"ObjectGone": {
 			opts: func(s *traceServer) []ReconcilerOption {
 				return []ReconcilerOption{WithAPIReader(&liveReader{Reader: s.raw, err: kerrors.NewNotFound(widgetGR, "w")})}
 			},
-			wantText: errUpdateManagedStatus + ": " + kerrors.NewNotFound(widgetGR, "w").Error(),
+			wantText: errUpdateManagedStatus + ": " + ownWidgetText(kerrors.NewNotFound(widgetGR, "w"), "update-status"),
 			notFound: true,
 		},
 	}
@@ -560,8 +561,16 @@ func TestStatusConflictIsStillAnAPIError(t *testing.T) {
 		t.Errorf("Cause() = %v, want the conflict", c)
 	}
 	var st kerrors.APIStatus
-	if !errors.As(err, &st) || st.Status().Message != conflict.Error() {
-		t.Errorf("the API status must be the conflict's")
+	if !errors.As(err, &st) || st.Status().Reason != metav1.StatusReasonConflict || st.Status().Code != http.StatusConflict {
+		t.Fatalf("the API status must be the conflict's, by code and reason")
+	}
+	// Its public form: no word of the conflict's own text.
+	if msg := st.Status().Message; msg == "" || strings.Contains(msg, conflict.Error()) {
+		t.Errorf("the API status message = %q, want the public one, not %q", msg, conflict.Error())
+	}
+	// Nor does the last line of the error's own text carry it, when the conflict is not one of ours either.
+	if strings.Contains(err.Error(), "the object has been modified") {
+		t.Errorf("the error carries the conflict's own words: %v", err)
 	}
 }
 
@@ -600,5 +609,16 @@ func TestDeferralAfterTheMarkerStillSkipsAnIdenticalWrite(t *testing.T) {
 	}
 	if n := s.ops.count("status"); n != 1 {
 		t.Errorf("status writes = %d, want 1: the second deferral changes nothing but the marker", n)
+	}
+}
+
+// The pass error in a status conflict's text is what the pass returned: public already, with the
+// runtime's own words in front, exactly.
+func TestStatusConflictKeepsThePassErrorsWords(t *testing.T) {
+	pass := fmt.Errorf("%s: %w", errReconcileObserve, entered(errors.New("boom")))
+	err := (&Reconciler{}).statusConflict(context.Background(), newWidget("w", nil), nil, ownReq(conflictErr(), "update-status"), nil, pass)
+	want := "; pass error: " + errReconcileObserve + ": " + enteredText(errors.New("boom"))
+	if !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("error %q, want it to end with %q", err.Error(), want)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	"github.com/krateo-platformops/provider-runtime/internal/objdecode"
 	"github.com/krateo-platformops/provider-runtime/pkg/errors"
 	"github.com/krateo-platformops/provider-runtime/pkg/meta"
@@ -119,7 +120,7 @@ func (u *RetryingCriticalAnnotationUpdater) UpdateCriticalAnnotations(ctx contex
 			return err
 		}
 		if got := fresh.GetUID(); uid != "" && got != "" && got != uid {
-			return errors.Errorf("%s: %s was %s, now %s", errObjectReplaced, nn, uid, got)
+			return errortext.New(errObjectReplaced)
 		}
 		an := fresh.GetAnnotations()
 		if an == nil {
@@ -149,7 +150,7 @@ func (u *RetryingCriticalAnnotationUpdater) typed(ctx context.Context, o client.
 		return err
 	}
 	if got := fresh.GetUID(); uid != "" && got != "" && got != uid {
-		return errors.Errorf("%s: %s was %s, now %s", errObjectReplaced, nn, uid, got)
+		return errortext.New(errObjectReplaced)
 	}
 	if err := assign(o, fresh); err != nil {
 		return err

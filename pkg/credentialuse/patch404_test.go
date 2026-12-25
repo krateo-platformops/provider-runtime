@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -264,8 +266,8 @@ func TestDisownSaysARecordItCouldntStrip(t *testing.T) {
 	}
 }
 
-// What Disown can't read is said with a remedy for its class; the error's
-// text, which may vary at every pass, is in the log alone.
+// What Disown can't read is said with a remedy for its class; the error is
+// in the log alone, by its code and reason, and never in the server's words.
 func TestDisownsRemedies(t *testing.T) {
 	ctx := context.Background()
 	text := "attempt 7f3a"
@@ -320,8 +322,14 @@ func TestDisownsRemedies(t *testing.T) {
 				}
 			}
 			w.mu.Lock()
-			if got := fmt.Sprint(w.got); !strings.Contains(got, c.err.Error()) || !strings.Contains(got, "what list ") {
-				t.Errorf("%s, %s: warnings %q don't have the error, or what it is about", name, resource, w.got)
+			// The log has the error as the runtime shows any error: by its code and
+			// reason, or its type, and never the server's own words.
+			got := fmt.Sprint(w.got)
+			if want := errortext.PublicText(c.err, errortext.Object{}, ""); !strings.Contains(got, want) || !strings.Contains(got, "what list ") {
+				t.Errorf("%s, %s: warnings %q don't have the error as %q, or what it is about", name, resource, w.got, want)
+			}
+			if strings.Contains(got, text) {
+				t.Errorf("%s, %s: warnings %q have the server's own words", name, resource, w.got)
 			}
 			w.mu.Unlock()
 		}
@@ -393,8 +401,13 @@ func TestDisownSaysItCantReadAnIndexedKind(t *testing.T) {
 		}
 		w.mu.Lock()
 		if c.getErr != nil || c.fail {
-			if !strings.Contains(fmt.Sprint(w.got), text) {
-				t.Errorf("%s: warnings %q don't have the error", name, w.got)
+			// By its code and reason, not by the server's words.
+			reason := apierrors.ReasonForError(c.getErr)
+			if c.fail {
+				reason = metav1.StatusReasonServiceUnavailable
+			}
+			if got := fmt.Sprint(w.got); !strings.Contains(got, string(reason)) || strings.Contains(got, text) {
+				t.Errorf("%s: warnings %q don't have the error by its reason %q, or have the server's own words", name, w.got, reason)
 			}
 		}
 		w.mu.Unlock()

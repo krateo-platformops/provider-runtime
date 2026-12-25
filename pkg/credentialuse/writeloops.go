@@ -2,13 +2,13 @@ package credentialuse
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -43,11 +43,11 @@ const (
 )
 
 // errInformersEnded is RunWriteLoops' error when RunInformers ends first.
-var errInformersEnded = errors.New("credential-use: the informers have stopped")
+var errInformersEnded error = errortext.New("credential-use: the informers have stopped")
 
 // errWriteLoopsRunning is RunWriteLoops' error when another RunWriteLoops of
 // the same Shared is still running: one process runs one set of write loops.
-var errWriteLoopsRunning = errors.New("credential-use: RunWriteLoops is already running")
+var errWriteLoopsRunning error = errortext.New("credential-use: RunWriteLoops is already running")
 
 // RunWriteLoops runs the write loops until ctx is done: the release loop,
 // the missing-ref prober and the label janitor. It needs leader election
@@ -399,7 +399,7 @@ func (s *Shared) releaseBatch(ctx context.Context, k batchKey, ids []ID) {
 	}
 	ids = slices.DeleteFunc(slices.Clone(ids), func(id ID) bool { return rest[id] }) // from here on, the turn's
 	if err == nil && len(res.Failed) > 0 {
-		err = errors.New("credential-use: a batch left objects undecided, and no error says why")
+		err = errortext.New("credential-use: a batch left objects undecided, and no error says why")
 	}
 	if err != nil {
 		fail(err, res.Failed...)
@@ -508,7 +508,7 @@ func joined(errs []error) error {
 func (e batchErrors) Error() string {
 	texts := make([]string, len(e))
 	for i, err := range e {
-		texts[i] = err.Error()
+		texts[i] = publicText(err)
 	}
 	return strings.Join(texts, "\n")
 }
@@ -532,7 +532,7 @@ func errorSample(err error) string {
 	n := 0
 	leaves(err, func(e error) {
 		if n < maxLoggedErrors {
-			lines = append(lines, strings.Split(e.Error(), "\n")...)
+			lines = append(lines, strings.Split(publicText(e), "\n")...)
 		}
 		n++
 	})

@@ -16,6 +16,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
+
 	"github.com/krateo-platformops/provider-runtime/internal/objdecode"
 	"github.com/krateo-platformops/provider-runtime/pkg/resource"
 )
@@ -43,21 +45,23 @@ type statusConflictError struct {
 	live     string
 	conflict error
 	pass     error
+	// object is the managed resource, which the status write was about.
+	object errortext.Object
 }
 
 func (e *statusConflictError) Error() string {
 	var b strings.Builder
-	// The prefix and the conflict's own text come first, as errors.Wrap wrote them
-	// before, so "the object has been modified" and the object's name stay greppable.
-	fmt.Fprintf(&b, "%s: %v: the object changed since the pass's read (read at resourceVersion %s): %s",
-		errUpdateManagedStatus, e.conflict, e.version, errStatusConflictCause)
+	// The prefix and the conflict's public text come first, as errors.Wrap wrote
+	// them before: the object, the code and the reason stay greppable.
+	fmt.Fprintf(&b, "%s: %s: the object changed since the pass's read (read at resourceVersion %s): %s",
+		errUpdateManagedStatus, errortext.PublicText(e.conflict, e.object, statusStep), e.version, errStatusConflictCause)
 	if e.live != "" {
 		b.WriteString("; ")
 		b.WriteString(e.live)
 	}
 	if e.pass != nil {
 		b.WriteString("; pass error: ")
-		b.WriteString(e.pass.Error())
+		b.WriteString(e.pass.Error()) // already public, with the runtime's own words in front
 	}
 	return b.String()
 }
@@ -73,14 +77,18 @@ func (e *statusConflictError) Unwrap() []error {
 // github.com/pkg/errors does.
 func (e *statusConflictError) Cause() error { return e.conflict }
 
-// Status is the conflict's API status, so the error is a kerrors.APIStatus
-// itself.
+// statusStep is the step of the runtime's own status write, as its text names it.
+const statusStep = "update-status"
+
+// Status is the conflict's API status in its public form (errortext.PublicStatus,
+// for the managed resource), so the error is a kerrors.APIStatus itself and its
+// code and reason are the conflict's.
 func (e *statusConflictError) Status() metav1.Status {
 	var st kerrors.APIStatus
 	if errors.As(e.conflict, &st) {
-		return st.Status()
+		return errortext.PublicStatus(st.Status(), e.object, statusStep)
 	}
-	return metav1.Status{Status: metav1.StatusFailure, Code: http.StatusConflict, Reason: metav1.StatusReasonConflict, Message: e.conflict.Error()}
+	return errortext.PublicStatus(metav1.Status{Status: metav1.StatusFailure, Code: http.StatusConflict, Reason: metav1.StatusReasonConflict}, e.object, statusStep)
 }
 
 // statusConflict is the error for a status write of managed that returned
@@ -94,6 +102,8 @@ func (r *Reconciler) statusConflict(ctx context.Context, managed, read resource.
 		live:     r.describeLive(ctx, managed, read, carried),
 		conflict: conflict,
 		pass:     passErr,
+		object: errortext.Object{Group: r.objectGroup, Kind: r.objectKind,
+			Namespace: managed.GetNamespace(), Name: managed.GetName()},
 	}
 }
 

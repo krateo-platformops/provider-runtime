@@ -91,7 +91,37 @@ no effect.
 | Logger / events / metrics | nop logger, nop recorder, no metrics | `WithLogger`, `WithRecorder`, `WithThrottledRecorder`, `WithMetrics` |
 | Critical-annotation updater | retrying updater | `WithCriticalAnnotationUpdater` |
 | External connecter | nop (must be set) | `WithExternalConnecter`, `WithExternalConnectDisconnecter` |
+| Texts of errors | the public text only; no policy text, no full text | `WithErrorTexts` |
 | Rate-limit governor | `nil`: nothing is gated, `ratelimit.Report` is a no-op | `WithRateLimitGovernor` (a `nil` governor is a no-op) |
+
+## Texts of errors
+
+`reconciler.WithErrorTexts(reconciler.ErrorTextOptions{...})`. Everything is
+off by default; there are no environment variables. See
+[usage](./usage.md#what-an-externalclient-error-may-contain) for what the
+runtime shows by default.
+
+| Field | Meaning |
+|---|---|
+| `Policies []errortext.Policy` | Admission policies whose own refusal text may be shown. A policy not listed shows its name and that its text is not shown here. |
+| `PolicyHint string` | Words added after the name of a policy that is not listed. |
+| `FullText bool` | Adds the field `error_full` to the runtime's log line for an error it did not recognise: once per fault and object, with bounded memory (1024 faults), and never to the condition, event, span or hook. A warning is logged at every start while it is on. |
+
+The field is written to the program's own log stream only; `NewOTelHandler`
+doesn't export it over OTLP. It is for diagnosing. Anyone who may read the
+pod's log can read it: turn it on only where that is wanted. A log collector that stores pod logs must remove the field `error_full` first.
+Where the logs pass through the Krateo collector, that needs
+`otel-collector-daemonset` 0.1.61 or newer.
+
+An error that was not recognised also has, per pass, a log line with
+`diagnosis` (Go types, step, length of its text), and a count in the
+`provider_runtime.reconcile.error.unrecognised` metric by Go type. The metric
+is recorded when the `WithMetrics` recorder has an
+`IncUnrecognisedError(ctx, errType string)` method (`*telemetry.Metrics` does).
+An error of `RateLimitKey` or `RateLimitKeys` is diagnosed and counted once
+per object, when it is logged, until the keyer works again; an error of
+`CredentialRefs` once per pass, however often the library asks for the
+references in it.
 
 ## Rate-limit governor (`controller.Options.RateLimit`)
 
@@ -637,6 +667,13 @@ Recorded when `RateLimit.Metrics` is set (meter
 
 A missing input disables that input only. It is logged once at Info, and the
 other inputs still apply.
+
+Recorded by `*telemetry.Metrics` for every reconciler that has it
+(`WithMetrics`), next to the other `provider_runtime.reconcile.*` instruments:
+
+| Instrument | Kind | Attributes | Meaning |
+|---|---|---|---|
+| `provider_runtime.reconcile.error.unrecognised` | counter | `type` | Errors of the provider's code whose text the runtime did not recognise, by the Go type of the innermost error. At most 50 different types have a label; later ones count as `other`. An error that was recognised (an API error, a deadline, a fixed text) is not counted. See [texts of errors](#texts-of-errors). |
 
 ## Opt in to status.observedGeneration
 

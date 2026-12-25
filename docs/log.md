@@ -12,6 +12,39 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-25 — v1.37.0: error messages are shorter and uniform
+- **Error messages are shorter and uniform: for people who read conditions,
+  events and logs.** Every error from the provider's code, and every request of
+  the runtime's own about the managed resource, is made into one public text
+  where it comes in, and the condition, the event, the log, the span, the error
+  hook and the returned error show that text. The API's errors show their code
+  and reason; others show the Go type of the innermost error. The runtime's own
+  requests say what they did (`get`, `update`, `update-status`, `annotate`).
+  `ExternalObservation.Diff` is logged as its length. The logs, events and
+  texts of `pkg/credentialuse` show the public text, and the library's
+  sentinels (`ErrHolderConflict`, `ErrNotHeld`, `ErrCreateWithheldByPolicy`,
+  ...) are fixed-word errors. Texts of tests and of consumers that compare
+  error messages change.
+- **For authors of providers.** `errors.Is`, `errors.As` and the Kubernetes
+  predicates still work through the public text. Write your own words with
+  `errortext.New` and `errortext.With` instead of `fmt.Errorf`
+  ([usage](./usage.md#what-an-externalclient-error-may-contain)). New option
+  `WithErrorTexts`, a log line and a metric for an error that was not
+  recognised ([configuration](./configuration.md#texts-of-errors)). A status
+  conflict's `Status()` is the public status.
+- **Behaviour changes.** `resource.IsAPIError` and `IsMissingReference` use
+  `errors.As`, so they now see through wrappers, which changes what they return
+  for a wrapped error (an API error under `fmt.Errorf("...: %w")` is now one).
+- **Where an error is diagnosed and counted.** The library's own finalizers
+  and critical annotation updater (`NewAPIFinalizer`, `NewMultiNameAPIFinalizer`,
+  `NewMigratingAPIFinalizer`, `NewRetryingCriticalAnnotationUpdater`) are the
+  runtime's own requests, given with an option or not; a type of the provider's,
+  even one that embeds them, is the provider's code. A failing `RateLimitKey` is
+  counted once per object, and a failing `CredentialRefs` once per pass. A
+  credential-use setup error shows its public text, with the words that say what
+  to grant or do. A metrics recorder without `IncUnrecognisedError` is said once
+  at the start (embed `*telemetry.Metrics`).
+
 ## 2026-12-24 — test helper for controller-runtime's fake client: typed status writes (no release)
 - **What was wrong in the v1.36.0 entry.** It says a controller-runtime fake
   client needs no change. That holds for the writes of the object, not for the
@@ -71,7 +104,8 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   no `update`.
   The status write does the same (`UpdateStatusKeepingUnknownFields`) and keeps
   unknown status fields. If its read fails, the pass fails with `cannot update
-  managed resource status: <the read's error>` and sends nothing.
+  managed resource status: <the read's error as a public text>` and sends
+  nothing.
 - **What isn't kept.** A list the caller changed (finalizers, a slice of
   structs) is replaced as a whole, so unknown fields inside its items are lost.
 - **Where the extra read goes.** With `WithAPIReader(mgr.GetAPIReader())` to

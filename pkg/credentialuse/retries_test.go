@@ -20,6 +20,7 @@ import (
 	"k8s.io/utils/clock"
 	testingclock "k8s.io/utils/clock/testing"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	"golang.org/x/time/rate"
 )
 
@@ -1797,17 +1798,21 @@ func TestAFailedBatchsLogIsBounded(t *testing.T) {
 		if i == 7 {
 			objects, more = 52, 49
 		}
-		if len(line) > 4096 || !strings.Contains(line, fmt.Sprintf("objects %d ", objects)) || !strings.Contains(line, fmt.Sprintf("a-name-of-some-length-%03d", 64*i)) || strings.Contains(line, fmt.Sprintf("a-name-of-some-length-%03d", 64*i+40)) {
-			t.Errorf("warning %d of %d bytes: %q; want it of %d objects, with the first few errors", i, len(line), line, objects)
+		// The errors are said by their code and reason, the first few of them,
+		// and no object's name is in them: the names are the wrappers' words.
+		if len(line) > 4096 || !strings.Contains(line, fmt.Sprintf("objects %d ", objects)) || strings.Count(line, "404 NotFound") != maxLoggedErrors || strings.Contains(line, "a-name-of-some-length") {
+			t.Errorf("warning %d of %d bytes: %q; want it of %d objects, with the first %d errors by code and reason, and no name", i, len(line), line, objects, maxLoggedErrors)
 		}
 		if !strings.Contains(line, fmt.Sprintf("and %d more", more)) {
 			t.Errorf("%q doesn't say how many more there are", line)
 		}
 	}
-	if got := errorSample(errors.New(strings.Repeat("é", 5000))); len(got) > maxLoggedBytes+3 || !strings.HasSuffix(got, "é...") {
-		t.Errorf("a long error is cut to %d bytes, ending %q", len(got), got[max(0, len(got)-8):])
+	// The public text of an error is cut at 1,024 bytes, so it takes several to pass the line's own cut.
+	long := errortext.NewError(strings.Repeat("é", 500), nil)
+	if got := errorSample(joined([]error{long, long, long})); len(got) > maxLoggedBytes+3 || !strings.HasSuffix(got, "é...") {
+		t.Errorf("long errors are cut to %d bytes, ending %q", len(got), got[max(0, len(got)-8):])
 	}
-	if got := errorSample(joined([]error{errors.New("a"), errors.New("b"), errors.New("c")})); got != "a\nb\nc" {
+	if got := errorSample(joined([]error{errortext.NewError("a", nil), errortext.NewError("b", nil), errortext.NewError("c", nil)})); got != "a\nb\nc" {
 		t.Errorf("a short error is %q", got)
 	}
 }

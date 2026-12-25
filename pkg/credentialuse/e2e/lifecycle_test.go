@@ -153,7 +153,7 @@ func TestTheSyncedMessageNamesTheUnheldRefs(t *testing.T) {
 	createWidget(t, w, ns, "w", WidgetSpec{Secret: "creds", SecretNamespace: other, FailConnect: true})
 	cutest.Eventually(t, 30*time.Second, func() error {
 		synced := getWidget(t, w, ns, "w").GetCondition(prv1.TypeSynced)
-		prefix := "connect failed: the external system refused the credentials; credential-use: 1 ref not held (NotConsented since "
+		prefix := "connect failed: *errors.errorString (its text is not shown here); credential-use: 1 ref not held (NotConsented since "
 		suffix := "), see annotation " + cu.AnnotationUnheld
 		if !strings.HasPrefix(synced.Message, prefix) || !strings.HasSuffix(synced.Message, suffix) {
 			return fmt.Errorf("Synced message %q: %w", synced.Message, cutest.ErrNotYet)

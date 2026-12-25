@@ -106,7 +106,7 @@ func TestNamespaceTeardown(t *testing.T) {
 		cutest.Eventually(t, 30*time.Second, func() error {
 			for _, name := range []string{"w1", "w2"} {
 				synced := getWidget(t, w, ns, name).GetCondition(prv1.TypeSynced)
-				if synced.Reason != prv1.ReasonReconcileError || !strings.Contains(synced.Message, "not found") {
+				if synced.Reason != prv1.ReasonReconcileError || !strings.Contains(synced.Message, "404 NotFound") {
 					return fmt.Errorf("Widget %s: Synced %+v: %w", name, synced, cutest.ErrNotYet)
 				}
 			}
@@ -161,7 +161,7 @@ func TestInterleavingA(t *testing.T) {
 		gone(t, time.Minute, "the Secret", secretGet(ns, "creds"))
 		deleteWidget(t, ns, "w")
 		cutest.Eventually(t, 30*time.Second, func() error {
-			if synced := getWidget(t, w, ns, "w").GetCondition(prv1.TypeSynced); !strings.Contains(synced.Message, "not found") {
+			if synced := getWidget(t, w, ns, "w").GetCondition(prv1.TypeSynced); !strings.Contains(synced.Message, "404 NotFound") {
 				return fmt.Errorf("Synced %+v: %w", synced, cutest.ErrNotYet)
 			}
 			return nil

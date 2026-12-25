@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -159,13 +160,20 @@ func TestTheDiscoverysVeto(t *testing.T) {
 		"the group: 500": {with: code(group, 500), want: "whether another resource serves it"},
 		"a version: 404": {with: code(v1, 404), want: "whether another resource serves it"},
 		"a later version: 503, its server being down": {with: code(v2, 503), want: "whether another resource serves it"},
-		"the group: unreachable":                      {with: answer(group, func() (*http.Response, error) { return nil, errors.New("connection refused") }), want: "connection refused"},
+		"the group: unreachable":                      {with: answer(group, func() (*http.Response, error) { return nil, fmt.Errorf("dial: %w", syscall.ECONNREFUSED) }), want: "connection refused"},
 		"the group: not JSON":                         {with: body(group, "<html>"), want: "whether another resource serves it"},
 		"the group: something else":                   {with: body(group, `{"kind":"Status","status":"Success"}`), want: "isn't the group's discovery"},
 		"the group: another one":                      {with: body(group, `{"kind":"APIGroup","name":"x.io","versions":[{"groupVersion":"x.io/v1","version":"v1"}]}`), want: "isn't the group's discovery"},
 		"the group: with no versions":                 {with: body(group, `{"kind":"APIGroup","name":"credentialuse.test.krateo.io"}`), want: "isn't the group's discovery"},
 		"a version: something else":                   {with: body(v1, `{}`), want: "isn't the version's discovery"},
 		"a version: another one":                      {with: body(v1, `{"kind":"APIResourceList","groupVersion":"x.io/v1"}`), want: "isn't the version's discovery"},
+		"a version: not one":                          {with: body(group, `{"kind":"APIGroup","name":"credentialuse.test.krateo.io","versions":[{"groupVersion":"credentialuse.test.krateo.io/v1\nMARKER","version":"v1\nMARKER"}]}`), want: "isn't the group's discovery", asks: []string{group}},
+		"a version: of another group":                 {with: body(group, `{"kind":"APIGroup","name":"credentialuse.test.krateo.io","versions":[{"groupVersion":"MARKER.io/v1","version":"v1"}]}`), want: "isn't the group's discovery", asks: []string{group}},
+		"a version: that is a path":                   {with: body(group, `{"kind":"APIGroup","name":"credentialuse.test.krateo.io","versions":[{"groupVersion":"credentialuse.test.krateo.io/../MARKER","version":"../MARKER"}]}`), want: "isn't the group's discovery", asks: []string{group}},
+		"the kind, by a name that isn't one": {want: "another resource in credentialuse.test.krateo.io/v1 serves the kind now", with: body(v1, `{"kind":"APIResourceList","groupVersion":"credentialuse.test.krateo.io/v1",`+
+			`"resources":[{"name":"MARKER\nMARKER","kind":"Widget"}]}`)},
+		"its own resource, with more after it": {want: "discovery still shows another resource in", with: body(v1, `{"kind":"APIResourceList","groupVersion":"credentialuse.test.krateo.io/v1",`+
+			`"resources":[{"name":"widgets/MARKER\nMARKER","kind":"Widget"}]}`)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newFakeRig(t)
@@ -178,6 +186,9 @@ func TestTheDiscoverysVeto(t *testing.T) {
 			}
 			if err != nil && !errors.Is(err, errTest404) {
 				t.Errorf("noHolders = %v: it lost the list's error", err)
+			}
+			if err != nil && strings.Contains(err.Error(), "MARKER") {
+				t.Errorf("noHolders = %q: it shows what a server wrote", err)
 			}
 			if err != nil && strings.HasPrefix(c.want, "discovery still") && strings.Contains(err.Error(), "restart") {
 				t.Errorf("noHolders = %v: a restarted process couldn't track the kind", err)

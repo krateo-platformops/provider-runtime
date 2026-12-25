@@ -7,10 +7,12 @@ import (
 	"net/http/httptrace"
 	"sync"
 	"time"
+
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 )
 
 // errNoAnswer is why a call that was sent and not answered in its time was cut.
-var errNoAnswer = errors.New("credential-use: no answer")
+var errNoAnswer error = errortext.New("credential-use: no answer")
 
 // A noAnswer is the error of such a call.
 type noAnswer struct {

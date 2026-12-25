@@ -562,7 +562,8 @@ func TestKeyerErrorProceedsUngatedAndLogsOncePerObject(t *testing.T) {
 		},
 	}
 	log := newErrorLogCapture()
-	r := newRateLimitedReconciler(srv, WithExternalConnecter(conn), WithRateLimitGovernor(g), WithLogger(log))
+	m := &countingMetrics{}
+	r := newRateLimitedReconciler(srv, WithExternalConnecter(conn), WithRateLimitGovernor(g), WithLogger(log), WithMetrics(m))
 
 	for _, name := range []string{"a", "a", "a", "b"} {
 		if _, err := r.Reconcile(context.Background(), request(name)); err != nil {
@@ -580,6 +581,11 @@ func TestKeyerErrorProceedsUngatedAndLogsOncePerObject(t *testing.T) {
 	}
 	if logged != 2 {
 		t.Errorf("logged the keyer error %d times for two objects, want 2 (once per object)", logged)
+	}
+	// The gate runs up to three times in a pass, and a pass of "a" is three
+	// of the four: the error is counted where it is logged, once per object.
+	if got := m.counted(); len(got) != 2 {
+		t.Errorf("counted %v, want the keyer's error once for each of the two objects", got)
 	}
 }
 

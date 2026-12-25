@@ -2,11 +2,13 @@ package reconciler
 
 import (
 	"context"
+	"fmt"
 	"math/rand/v2"
 	"strings"
 	"time"
 
 	"github.com/krateo-platformops/plumbing/conditions"
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	"github.com/krateo-platformops/plumbing/kubeutil/event"
 	"github.com/krateo-platformops/plumbing/managementpolicy"
 	"go.opentelemetry.io/otel/trace"
@@ -88,7 +90,7 @@ const (
 // IsCreateWithheldByPolicy; it survives the wrapping and a status-write conflict.
 // The absent-with-create-withheld path where other actions are allowed returns
 // nil, not this error.
-var ErrCreateWithheldByPolicy = errors.New(errExternalResourceNotExist)
+var ErrCreateWithheldByPolicy error = errortext.New(errExternalResourceNotExist)
 
 // IsCreateWithheldByPolicy reports whether err is, or wraps,
 // ErrCreateWithheldByPolicy.
@@ -514,10 +516,11 @@ type ExternalObservation struct {
 	// records the generation only when Ready is not True.
 	GenerationNotObserved bool
 
-	// Diff is a Debug level message that is sent to the reconciler when
-	// there is a change in the observed Managed Resource. It is useful for
-	// finding where the observed diverges from the desired state.
-	// The string should be a cmp.Diff that details the difference.
+	// Diff describes a change in the observed Managed Resource. It is useful
+	// for finding where the observed diverges from the desired state; the
+	// string should be a cmp.Diff that details the difference. The reconciler
+	// logs only that there is a difference and the length of the text, at
+	// Debug level, to keep the log short.
 	Diff string
 }
 
@@ -542,7 +545,11 @@ type Reconciler struct {
 	kind string
 	// objectKind is the Kind alone, the reconcile span's k8s.object.kind.
 	objectKind string
+	// objectGroup is the group of the managed kind, for the texts of the runtime's own requests.
+	objectGroup string
 
+	// errtext holds the settings and the memory of the texts of errors (errortexts.go).
+	errtext             errorTexts
 	pollInterval        time.Duration
 	pollIntervalHook    PollIntervalHook
 	timeout             time.Duration
@@ -974,6 +981,7 @@ func NewReconciler(m manager.Manager, of resource.ManagedKind, o ...ReconcilerOp
 		newManaged:          nm,
 		kind:                schema.GroupVersionKind(of).GroupKind().String(),
 		objectKind:          schema.GroupVersionKind(of).Kind,
+		objectGroup:         schema.GroupVersionKind(of).Group,
 		traceWindow:         defaultTraceContinueWindow,
 		pollInterval:        defaultpollInterval,
 		pollIntervalHook:    defaultPollIntervalHook,
@@ -990,6 +998,15 @@ func NewReconciler(m manager.Manager, of resource.ManagedKind, o ...ReconcilerOp
 
 	for _, ro := range o {
 		ro(r)
+	}
+
+	if r.errtext.fullText {
+		r.log.Warn("The full text of errors is on (WithErrorTexts, FullText): the log lines for an error that was not recognised carry its original text in the field error_full. Turn it off when the problem is found.")
+	}
+
+	if _, ok := r.metrics.(UnrecognisedErrorRecorder); r.metrics != nil && !ok {
+		r.log.Info("The recorder given to WithMetrics doesn't count the errors that were not recognised (no IncUnrecognisedError method), so the metric provider_runtime.reconcile.error.unrecognised is not recorded: embed *telemetry.Metrics to have it.",
+			"kind", r.kind, "recorder", fmt.Sprintf("%T", r.metrics))
 	}
 
 	// Default the throttled recorder to the same recorder as the main recorder if it wasn't explicitly set by the caller.
@@ -1090,6 +1107,8 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		logging.WithContext(r.log.WithValues("request", req), ctx).Debug("Managed resource is gone")
 		return reconcile.Result{}, nil
 	}
+	// The runtime's own request, about the managed resource: its text is built once, here.
+	err = r.ownNamed(err, req.Namespace, req.Name, "get")
 
 	spanCtx, pass := r.beginTrace(ctx, tp, req, managed, err == nil, started)
 	panicked := true
@@ -1222,18 +1241,19 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		}
 		refusedSynced(managed, start, cup.refused)
 		started := time.Now()
-		err := r.updateStatus(ctx, managed)
+		raw := r.updateStatus(ctx, managed)
+		// The write's own conflict carries the object it read; take it out and
+		// go on with the plain API conflict, so the error keeps its type and its
+		// public text as before.
+		var live *unstructured.Unstructured
+		var carried *liveconflict.Error
+		if errors.As(raw, &carried) {
+			live, raw = carried.Live, carried.StatusError
+		}
+		err := r.own(raw, managed, "update-status")
 		r.recordStatusUpdate(ctx, started, err)
 		if err == nil {
 			return nil
-		}
-		// The write's own conflict carries the object it read; the reconciler takes
-		// it out and goes on with the plain API conflict, so the error keeps its
-		// type, its wrapping and its tracing as before.
-		var live *unstructured.Unstructured
-		var carried *liveconflict.Error
-		if errors.As(err, &carried) {
-			live, err = carried.Live, carried.StatusError
 		}
 		if kerrors.IsConflict(err) {
 			pass.conflict(tracing.StepStatus)
@@ -1288,7 +1308,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		// No Connect, so nothing to acquire: the record goes in the
 		// finalizer's write (design-credential-use-finalizer §8 step 4).
 		started = time.Now()
-		err = r.removeFinalizer(ctx, managed)
+		err = r.removeFinalizer(ctx, log, managed)
 		r.recordFinalizerRemove(ctx, started, err)
 		if err != nil {
 			// If this is the first time we encounter this issue we'll be
@@ -1410,6 +1430,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	started = time.Now()
 	connectCtx, connectSpan := pass.step(externalCtx, tracing.SpanConnect)
 	external, err := r.external.Connect(connectCtx, managed)
+	err = r.entrance(ctx, log, managed, err)
 	pass.endStep(connectSpan, err)
 	release()
 	r.recordConnect(ctx, started, err)
@@ -1436,7 +1457,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		return reconcile.Result{}, passErr
 	}
 	defer func() {
-		if err := r.external.Disconnect(ctx); err != nil {
+		if err := r.entrance(ctx, log, managed, r.external.Disconnect(ctx)); err != nil {
 			log.Error(err, "Cannot disconnect from provider")
 			throttledRecorder.Event(managed, event.Warning(reasonCannotDisconnect, actionProcessEvent, err))
 		}
@@ -1456,6 +1477,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	started = time.Now()
 	observeCtx, observeSpan := pass.step(externalCtx, tracing.SpanObserve)
 	observation, err := external.Observe(observeCtx, managed)
+	err = r.entrance(ctx, log, managed, err)
 	pass.endStep(observeSpan, err)
 	release()
 	r.recordObserve(ctx, started, err)
@@ -1533,7 +1555,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 			// compares timestamps and succeeded is now the newest.
 			log.Debug("Unresolved create handshake resolved: the external resource exists; adopting it")
 			meta.SetExternalCreateSucceeded(managed, time.Now())
-			if err := r.managed.UpdateCriticalAnnotations(ctx, managed); err != nil {
+			if err := r.updaterErr(ctx, log, managed, r.managed.UpdateCriticalAnnotations(ctx, managed)); err != nil {
 				log.Error(err, errUpdateManagedAnnotations)
 				throttledRecorder.Event(managed, event.Warning(reasonCannotUpdateManaged, actionUpdateExternalResource, errors.Wrap(err, errUpdateManagedAnnotations)))
 				return reconcile.Result{}, errors.Wrap(err, errUpdateManagedAnnotations)
@@ -1594,7 +1616,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 			// removed locally is restored by the re-Get and written straight back. It can add and
 			// overwrite; it cannot delete. Using it here would leave the marker in place and the
 			// resource wedged exactly as before, with nothing failing to indicate it.
-			if err := r.update(ctx, managed); err != nil {
+			if err := r.own(r.update(ctx, managed), managed, "update"); err != nil {
 				if kerrors.IsConflict(err) {
 					// Someone else wrote first; re-read and retry rather than fight over it.
 					pass.conflict(tracing.StepHandshake)
@@ -1650,7 +1672,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 			}
 			started = time.Now()
 			deleteCtx, deleteSpan := pass.actStep(externalCtx, tracing.SpanDelete)
-			err = external.Delete(deleteCtx, managed)
+			err = r.entrance(ctx, log, managed, external.Delete(deleteCtx, managed))
 			pass.endStep(deleteSpan, err)
 			release()
 			r.recordDelete(ctx, started, err)
@@ -1695,7 +1717,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		}
 
 		started = time.Now()
-		err = r.removeFinalizer(ctx, managed)
+		err = r.removeFinalizer(ctx, log, managed)
 		r.recordFinalizerRemove(ctx, started, err)
 		if err != nil {
 			// If this is the first time we encounter this issue we'll be
@@ -1728,7 +1750,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	// Credential-use's step 8: just before the finalizer makes the object established, every
 	// ref that was Missing is read live, and held if it now exists (§6.7).
 	if r.cu.active() && !credentialuse.IsEstablished(managed, r.cu.owners) {
-		if err := r.cu.tracker.BeforeEstablish(ctx, managed, cup.acquired); err != nil {
+		if err := r.fromLibrary(r.cu.tracker.BeforeEstablish(ctx, managed, cup.acquired)); err != nil {
 			log.Debug("Cannot hold the credentials before adding the finalizer", "error", err)
 			managed.SetConditions(prv1.ReconcileError(err))
 			if werr := writeStatus(err); werr != nil {
@@ -1739,7 +1761,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	}
 
 	started = time.Now()
-	err = r.managed.AddFinalizer(ctx, managed)
+	err = r.finalizerErr(ctx, log, managed, r.managed.AddFinalizer(ctx, managed))
 	r.recordFinalizerAdd(ctx, started, err)
 	if err != nil {
 		// If this is the first time we encounter this issue we'll be requeued
@@ -1783,7 +1805,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		// don't use the CriticalAnnotationUpdater because we _want_ the
 		// update to fail if we get a 409 due to a stale version.
 		meta.SetExternalCreatePending(managed, time.Now())
-		if err := r.update(ctx, managed); err != nil {
+		if err := r.own(r.update(ctx, managed), managed, "update"); err != nil {
 			if kerrors.IsConflict(err) {
 				log.Debug("Cannot update managed resource: conflict, requeueing", "error", err)
 				pass.conflict(tracing.StepCreatePending)
@@ -1801,7 +1823,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 
 		started = time.Now()
 		createCtx, createSpan := pass.actStep(externalCtx, tracing.SpanCreate)
-		err = external.Create(createCtx, managed)
+		err = r.entrance(ctx, log, managed, external.Create(createCtx, managed))
 		pass.endStep(createSpan, err)
 		releaseCreate()
 		r.recordCreate(ctx, started, err)
@@ -1824,7 +1846,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 			// (krateo-platformops/oasgen-provider#254). The critical annotation updater re-reads
 			// the object before writing, so a stale resourceVersion does not stop the stamp.
 			meta.SetExternalCreateFailed(managed, time.Now())
-			if err := r.managed.UpdateCriticalAnnotations(ctx, managed); err != nil {
+			if err := r.updaterErr(ctx, log, managed, r.managed.UpdateCriticalAnnotations(ctx, managed)); err != nil {
 				log.Error(err, errUpdateManagedAnnotations)
 				throttledRecorder.Event(managed, event.Warning(reasonCannotUpdateManaged, actionUpdateExternalResource, errors.Wrap(err, errUpdateManagedAnnotations)))
 
@@ -1870,7 +1892,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		// time of writing Create implementations are advised not to alter
 		// status, but we may revisit this in future.
 		meta.SetExternalCreateSucceeded(managed, time.Now())
-		if err := r.managed.UpdateCriticalAnnotations(ctx, managed); err != nil {
+		if err := r.updaterErr(ctx, log, managed, r.managed.UpdateCriticalAnnotations(ctx, managed)); err != nil {
 			log.Error(err, errUpdateManagedAnnotations)
 			throttledRecorder.Event(managed, event.Warning(reasonCannotUpdateManaged, actionUpdateExternalResource, errors.Wrap(err, errUpdateManagedAnnotations)))
 			passErr := errors.Wrap(err, errUpdateManagedAnnotations)
@@ -1917,7 +1939,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		// This is usually tolerable because the update will implicitly requeue
 		// an immediate reconcile which should re-observe the external resource
 		// and persist its status.
-		if err := r.update(ctx, managed); err != nil {
+		if err := r.own(r.update(ctx, managed), managed, "update"); err != nil {
 			// A conflict is transient: someone else wrote the object first. Requeue promptly and
 			// late-initialize again from a fresh read, as every other write to the managed resource
 			// does, rather than report a ReconcileError and wait out error backoff.
@@ -1953,7 +1975,8 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	}
 
 	if observation.Diff != "" {
-		log.Debug("External resource differs from desired state", "diff", observation.Diff)
+		// Only that there is a difference, and how long its description is, to keep the log short.
+		log.Debug("External resource differs from desired state", "diff-length", len(observation.Diff))
 	}
 
 	// skip the update if the management policy is set to ignore updates
@@ -1977,7 +2000,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 	}
 	started = time.Now()
 	updateCtx, updateSpan := pass.actStep(externalCtx, tracing.SpanUpdate)
-	err = external.Update(updateCtx, managed)
+	err = r.entrance(ctx, log, managed, external.Update(updateCtx, managed))
 	pass.endStep(updateSpan, err)
 	release()
 	r.recordUpdate(ctx, started, err)

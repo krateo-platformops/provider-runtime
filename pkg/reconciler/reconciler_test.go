@@ -61,7 +61,7 @@ func TestReconciler(t *testing.T) {
 				},
 				mg: resource.ManagedKind(fake.GVK(&fake.Managed{})),
 			},
-			want: want{err: errors.Wrap(errBoom, errGetManaged)},
+			want: want{err: errors.Wrap(ownReq(errBoom, "get"), errGetManaged)},
 		},
 		"ManagedNotFound": {
 			reason: "Not found errors encountered while getting the resource under reconciliation should be ignored.",
@@ -94,7 +94,7 @@ func TestReconciler(t *testing.T) {
 								meta.AnnotationKeyDeletionPolicy: meta.DeletionPolicyOrphan,
 							})
 							want.SetConditions(prv1.Deleting())
-							want.SetConditions(prv1.ReconcileError(errBoom))
+							want.SetConditions(prv1.ReconcileError(entered(errBoom)))
 							if diff := cmp.Diff(want, obj, test.EquateConditions()); diff != "" {
 								reason := "Errors removing the managed resource finalizer should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
@@ -109,7 +109,7 @@ func TestReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{RemoveFinalizerFn: func(_ context.Context, _ resource.Object) error { return errBoom }}),
 				},
 			},
-			want: want{err: errors.Wrap(errBoom, errUpdateManagedStatus)},
+			want: want{err: errors.Wrap(entered(errBoom), errUpdateManagedStatus)},
 		},
 		"DeleteSuccessfulDeletionPolicyOrphan": {
 			reason: "Successful managed resource deletion with deletion policy Orphan should not trigger a requeue or status update.",
@@ -287,7 +287,7 @@ func TestReconciler(t *testing.T) {
 						MockGet: test.NewMockGetFn(nil),
 						MockStatusUpdate: test.MockSubResourceUpdateFn(func(_ context.Context, got client.Object, _ ...client.SubResourceUpdateOption) error {
 							want := &fake.Managed{}
-							want.SetConditions(prv1.NotObserved(), prv1.ReconcileError(errors.Wrap(errBoom, errReconcileConnect)))
+							want.SetConditions(prv1.NotObserved(), prv1.ReconcileError(errors.Wrap(entered(errBoom), errReconcileConnect)))
 							if diff := cmp.Diff(want, got, test.EquateConditions()); diff != "" {
 								reason := "Errors connecting to the provider should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
@@ -304,7 +304,7 @@ func TestReconciler(t *testing.T) {
 					})),
 				},
 			},
-			want: want{err: errors.Wrap(errBoom, errReconcileConnect)},
+			want: want{err: errors.Wrap(entered(errBoom), errReconcileConnect)},
 		},
 		"ExternalDisconnectError": {
 			reason: "Error disconnecting from the provider should not trigger requeue.",
@@ -351,7 +351,7 @@ func TestReconciler(t *testing.T) {
 						MockGet: test.NewMockGetFn(nil),
 						MockStatusUpdate: test.MockSubResourceUpdateFn(func(_ context.Context, obj client.Object, _ ...client.SubResourceUpdateOption) error {
 							want := &fake.Managed{}
-							want.SetConditions(prv1.NotObserved(), prv1.ReconcileError(errors.Wrap(errBoom, errReconcileObserve)))
+							want.SetConditions(prv1.NotObserved(), prv1.ReconcileError(errors.Wrap(entered(errBoom), errReconcileObserve)))
 							if diff := cmp.Diff(want, obj, test.EquateConditions()); diff != "" {
 								reason := "Errors observing the managed resource should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
@@ -373,7 +373,7 @@ func TestReconciler(t *testing.T) {
 					})),
 				},
 			},
-			want: want{err: errors.Wrap(errBoom, errReconcileObserve)},
+			want: want{err: errors.Wrap(entered(errBoom), errReconcileObserve)},
 		},
 		// oasgen-provider#266, core-provider#236: an unresolved create waits on Observe's answer, so
 		// an erroring Observe holds it. The object must say both what failed and that a create is
@@ -390,7 +390,7 @@ func TestReconciler(t *testing.T) {
 						MockStatusUpdate: test.MockSubResourceUpdateFn(func(_ context.Context, obj client.Object, _ ...client.SubResourceUpdateOption) error {
 							want := &fake.Managed{}
 							meta.SetExternalCreatePending(want, now.Time)
-							want.SetConditions(prv1.NotObserved(), prv1.ReconcileError(errors.Wrapf(errors.Wrap(errBoom, errReconcileObserve),
+							want.SetConditions(prv1.NotObserved(), prv1.ReconcileError(errors.Wrapf(errors.Wrap(entered(errBoom), errReconcileObserve),
 								errFmtCreateWaitsOnObserve, now.UTC().Format(time.RFC3339))))
 							if diff := cmp.Diff(want, obj, test.EquateConditions()); diff != "" {
 								reason := "An Observe error on an unresolved create should name the pending create in the conditioned status."
@@ -412,7 +412,7 @@ func TestReconciler(t *testing.T) {
 					})),
 				},
 			},
-			want: want{err: errors.Wrapf(errors.Wrap(errBoom, errReconcileObserve), errFmtCreateWaitsOnObserve, now.UTC().Format(time.RFC3339))},
+			want: want{err: errors.Wrapf(errors.Wrap(entered(errBoom), errReconcileObserve), errFmtCreateWaitsOnObserve, now.UTC().Format(time.RFC3339))},
 		},
 		"CreationGracePeriod": {
 			reason: "If our resource appears not to exist during the creation grace period we should return early.",
@@ -460,7 +460,7 @@ func TestReconciler(t *testing.T) {
 							want.SetAnnotations(map[string]string{
 								meta.AnnotationKeyDeletionPolicy: meta.DeletionPolicyDelete,
 							})
-							want.SetConditions(prv1.ReconcileError(errors.Wrap(errBoom, errReconcileDelete)))
+							want.SetConditions(prv1.ReconcileError(errors.Wrap(entered(errBoom), errReconcileDelete)))
 							want.SetConditions(prv1.Deleting())
 							if diff := cmp.Diff(want, obj, test.EquateConditions()); diff != "" {
 								reason := "An error deleting an external resource should be reported as a conditioned status."
@@ -486,7 +486,7 @@ func TestReconciler(t *testing.T) {
 					})),
 				},
 			},
-			want: want{err: errors.Wrap(errBoom, errReconcileDelete)},
+			want: want{err: errors.Wrap(entered(errBoom), errReconcileDelete)},
 		},
 		"ExternalDeleteSuccessful": {
 			reason: "A deleted managed resource with the 'delete' reclaim policy should delete its external resource then requeue after a short wait.",
@@ -555,7 +555,7 @@ func TestReconciler(t *testing.T) {
 								meta.AnnotationKeyDeletionPolicy: meta.DeletionPolicyDelete,
 							})
 							want.SetConditions(prv1.Deleting())
-							want.SetConditions(prv1.ReconcileError(errBoom))
+							want.SetConditions(prv1.ReconcileError(entered(errBoom)))
 							if diff := cmp.Diff(want, obj, test.EquateConditions()); diff != "" {
 								reason := "Errors removing the managed resource finalizer should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
@@ -578,7 +578,7 @@ func TestReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{RemoveFinalizerFn: func(_ context.Context, _ resource.Object) error { return errBoom }}),
 				},
 			},
-			want: want{err: errors.Wrap(errBoom, errUpdateManagedStatus)},
+			want: want{err: errors.Wrap(entered(errBoom), errUpdateManagedStatus)},
 		},
 		"DeleteSuccessfulDeletionPolicyDelete": {
 			reason: "Successful managed resource deletion with deletion policy Delete should not trigger a requeue or status update.",
@@ -619,7 +619,7 @@ func TestReconciler(t *testing.T) {
 						MockGet: test.NewMockGetFn(nil),
 						MockStatusUpdate: test.MockSubResourceUpdateFn(func(_ context.Context, obj client.Object, _ ...client.SubResourceUpdateOption) error {
 							want := &fake.Managed{}
-							want.SetConditions(prv1.ReconcileError(errBoom))
+							want.SetConditions(prv1.ReconcileError(entered(errBoom)))
 							if diff := cmp.Diff(want, obj, test.EquateConditions()); diff != "" {
 								reason := "Errors adding a finalizer should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
@@ -635,7 +635,7 @@ func TestReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return errBoom }}),
 				},
 			},
-			want: want{err: errors.Wrap(errBoom, errCreateIncomplete)},
+			want: want{err: errors.Wrap(entered(errBoom), errCreateIncomplete)},
 		},
 		"UpdateCreatePendingError": {
 			reason: "Errors while updating our external-create-pending annotation should trigger a requeue after a short wait.",
@@ -647,7 +647,7 @@ func TestReconciler(t *testing.T) {
 						MockStatusUpdate: test.MockSubResourceUpdateFn(func(_ context.Context, obj client.Object, _ ...client.SubResourceUpdateOption) error {
 							want := &fake.Managed{}
 							meta.SetExternalCreatePending(want, time.Now())
-							want.SetConditions(prv1.Creating(), prv1.ReconcileError(errors.Wrap(errBoom, errUpdateManaged)))
+							want.SetConditions(prv1.Creating(), prv1.ReconcileError(errors.Wrap(ownReq(errBoom, "update"), errUpdateManaged)))
 							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateMarkerTimes()); diff != "" {
 								reason := "Errors while creating an external resource should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
@@ -673,7 +673,7 @@ func TestReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{err: errors.Wrap(errBoom, errUpdateManaged)},
+			want: want{err: errors.Wrap(ownReq(errBoom, "update"), errUpdateManaged)},
 		},
 		"CreateExternalError": {
 			reason: "Errors while creating an external resource should trigger a requeue after a short wait.",
@@ -686,7 +686,7 @@ func TestReconciler(t *testing.T) {
 							want := &fake.Managed{}
 							meta.SetExternalCreatePending(want, time.Now())
 							meta.SetExternalCreateFailed(want, time.Now())
-							want.SetConditions(prv1.ReconcileError(errors.Wrap(errBoom, errReconcileCreate)))
+							want.SetConditions(prv1.ReconcileError(errors.Wrap(entered(errBoom), errReconcileCreate)))
 							want.SetConditions(prv1.Creating())
 							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateMarkerTimes()); diff != "" {
 								reason := "Errors while creating an external resource should be reported as a conditioned status."
@@ -716,7 +716,7 @@ func TestReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{err: errors.Wrap(errBoom, errReconcileCreate)},
+			want: want{err: errors.Wrap(entered(errBoom), errReconcileCreate)},
 		},
 		"UpdateCriticalAnnotationsError": {
 			reason: "Errors updating critical annotations after creation should trigger a requeue after a short wait.",
@@ -729,7 +729,7 @@ func TestReconciler(t *testing.T) {
 							want := &fake.Managed{}
 							meta.SetExternalCreatePending(want, time.Now())
 							meta.SetExternalCreateSucceeded(want, time.Now())
-							want.SetConditions(prv1.ReconcileError(errors.Wrap(errBoom, errUpdateManagedAnnotations)))
+							want.SetConditions(prv1.ReconcileError(errors.Wrap(entered(errBoom), errUpdateManagedAnnotations)))
 							want.SetConditions(prv1.Creating())
 							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateMarkerTimes()); diff != "" {
 								reason := "Errors updating critical annotations after creation should be reported as a conditioned status."
@@ -757,7 +757,7 @@ func TestReconciler(t *testing.T) {
 					WithCriticalAnnotationUpdater(CriticalAnnotationUpdateFn(func(ctx context.Context, o client.Object) error { return errBoom })),
 				},
 			},
-			want: want{err: errors.Wrap(errBoom, errUpdateManagedAnnotations)},
+			want: want{err: errors.Wrap(entered(errBoom), errUpdateManagedAnnotations)},
 		},
 		"CreateSuccessful": {
 			reason: "Successful managed resource creation should trigger a requeue after a short wait.",
@@ -799,7 +799,7 @@ func TestReconciler(t *testing.T) {
 						MockUpdate: test.NewMockUpdateFn(errBoom),
 						MockStatusUpdate: test.MockSubResourceUpdateFn(func(_ context.Context, obj client.Object, _ ...client.SubResourceUpdateOption) error {
 							want := &fake.Managed{}
-							want.SetConditions(prv1.ReconcileError(errors.Wrap(errBoom, errUpdateManaged)))
+							want.SetConditions(prv1.ReconcileError(errors.Wrap(ownReq(errBoom, "update"), errUpdateManaged)))
 							if diff := cmp.Diff(want, obj, test.EquateConditions()); diff != "" {
 								reason := "Errors updating a managed resource should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
@@ -822,7 +822,7 @@ func TestReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{err: errors.Wrap(errBoom, errUpdateManaged)},
+			want: want{err: errors.Wrap(ownReq(errBoom, "update"), errUpdateManaged)},
 		},
 		"ExternalResourceUpToDate": {
 			reason: "When the external resource exists and is up to date a requeue should be triggered after a long wait.",
@@ -865,7 +865,7 @@ func TestReconciler(t *testing.T) {
 						MockGet: test.NewMockGetFn(nil),
 						MockStatusUpdate: test.MockSubResourceUpdateFn(func(_ context.Context, obj client.Object, _ ...client.SubResourceUpdateOption) error {
 							want := &fake.Managed{}
-							want.SetConditions(prv1.ReconcileError(errors.Wrap(errBoom, errReconcileUpdate)))
+							want.SetConditions(prv1.ReconcileError(errors.Wrap(entered(errBoom), errReconcileUpdate)))
 							if diff := cmp.Diff(want, obj, test.EquateConditions()); diff != "" {
 								reason := "Errors while updating an external resource should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
@@ -891,7 +891,7 @@ func TestReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{err: errors.Wrap(errBoom, errReconcileUpdate)},
+			want: want{err: errors.Wrap(entered(errBoom), errReconcileUpdate)},
 		},
 		"UpdateSuccessful": {
 			reason: "A successful managed resource update should trigger a requeue after a long wait.",
@@ -1016,7 +1016,7 @@ func TestReconciler(t *testing.T) {
 				},
 				mg: resource.ManagedKind(fake.GVK(&fake.Managed{})),
 			},
-			want: want{err: errors.Wrap(errBoom, errUpdateManagedStatus)},
+			want: want{err: errors.Wrap(ownReq(errBoom, "update-status"), errUpdateManagedStatus)},
 		},
 		"ExternalResourceUpToDateWithJitter": {
 			reason: "When the external resource exists and is up to date a requeue should be triggered after a long wait with jitter added.",

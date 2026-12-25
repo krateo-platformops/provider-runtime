@@ -205,7 +205,7 @@ func (s *Shared) janitorRejected(id ID, rv string) {
 func (s *Shared) logJanitor(id ID, err error) {
 	for _, t := range s.trackerList() {
 		t.warn("credential-use: the label janitor couldn't clean an object; it retries with backoff",
-			"object", id.String(), "error", err.Error())
+			"object", id.String(), "error", publicText(err))
 		return
 	}
 }

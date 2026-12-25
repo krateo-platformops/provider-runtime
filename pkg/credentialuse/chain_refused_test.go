@@ -124,10 +124,17 @@ func TestAcquireRefusesAChainBeforeAnyWrite(t *testing.T) {
 				if !errors.Is(a.Err, ErrChainsNotSupported) {
 					t.Fatalf("Err = %v, want ErrChainsNotSupported", a.Err)
 				}
-				for _, want := range []string{rc.named.String(), "without a Next"} {
-					if !strings.Contains(a.Err.Error(), want) {
-						t.Errorf("Err = %q, want it to say %q", a.Err, want)
-					}
+				// the words say what to do, and no ref is in them: the first ref met is in the error's struct,
+				// for the log line
+				if !strings.Contains(a.Err.Error(), "without a Next") {
+					t.Errorf("Err = %q, want it to say what to do", a.Err)
+				}
+				if strings.Contains(a.Err.Error(), rc.named.Name) && !strings.Contains(ErrChainsNotSupported.Error(), rc.named.Name) {
+					t.Errorf("Err = %q, want no name of a ref", a.Err)
+				}
+				var refused chainRefused
+				if !errors.As(a.Err, &refused) || refused.id != rc.named {
+					t.Errorf("Err = %v, want it to hold the first ref met, %v, for the log", a.Err, rc.named)
 				}
 				if a.MustNotConnect == hc.established || a.Degraded != hc.established {
 					t.Errorf("MustNotConnect %v, Degraded %v for a holder with established %v", a.MustNotConnect, a.Degraded, hc.established)
@@ -567,8 +574,11 @@ func TestTheTrackerRefusesChains(t *testing.T) {
 	if !ReadRecord(before).Names(SecretRef("ns", "gone").ID()) || !equality.Semantic.DeepEqual(r.currentHolder(t), before) {
 		t.Errorf("the holder is now %v, want it as it was, its record with it", r.currentHolder(t).Annotations)
 	}
-	if got := r.takeEvents(); len(got) != 1 || !strings.Contains(got[0], EventDegraded) || !strings.Contains(got[0], chained.ID().String()) {
-		t.Errorf("events = %q, want one %s naming the ref", got, EventDegraded)
+	if strings.Contains(ErrChainsNotSupported.Error(), "outer") {
+		t.Fatal("control: the fixed words hold the name the test looks for")
+	}
+	if got := r.takeEvents(); len(got) != 1 || !strings.Contains(got[0], EventDegraded) || !strings.Contains(got[0], "without a Next") || strings.Contains(got[0], "outer") {
+		t.Errorf("events = %q, want one %s with the fixed words of the refusal and no ref", got, EventDegraded)
 	}
 	if due := tr.missing.due(later); len(due) != 0 {
 		t.Errorf("the prober still waits for %v", due)
@@ -684,6 +694,9 @@ func TestARefusedChainsGateFailureIsReported(t *testing.T) {
 					t.Errorf("%s: event %q doesn't say %q", what, e, s)
 				}
 			}
+			if strings.Contains(e, "outer") || strings.Contains(e, "the A1 is down") {
+				t.Errorf("%s: event %q shows the ref or the server's own words", what, e)
+			}
 		}
 		if n := log.n.Load(); n != lines {
 			t.Errorf("%s: %d log lines in all, want %d", what, n, lines)
@@ -697,7 +710,7 @@ func TestARefusedChainsGateFailureIsReported(t *testing.T) {
 	recorded := func() bool { return ReadRecord(r.currentHolder(t)).Names(otherSecretID()) }
 	alone, both := []string{"ChainsNotSupported"}, []string{"Announce", "ChainsNotSupported"}
 
-	pass("Monday, refused", 1, 1, alone, chained.ID().String())
+	pass("Monday, refused", 1, 1, alone, "without a Next")
 	r.clk.Step(24 * time.Hour)
 	pass("later, refused", 0, 1, alone)
 
@@ -706,11 +719,11 @@ func TestARefusedChainsGateFailureIsReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	failing = true
-	pass("Tuesday, the gate's A1 fails", 1, 2, both, "the A1 is down", chained.ID().String())
+	pass("Tuesday, the gate's A1 fails", 1, 2, both, "503 ServiceUnavailable", "without a Next")
 	pass("again, within the throttle", 0, 2, both)
 	for range 3 {
 		r.clk.Step(2 * eventThrottle)
-		pass("again, past the throttle", 1, 2, both, "the A1 is down")
+		pass("again, past the throttle", 1, 2, both, "503 ServiceUnavailable")
 	}
 	if !recorded() {
 		t.Fatal("the withdrawn ref was dropped though its A1 failed: the case shows nothing")
@@ -726,11 +739,11 @@ func TestARefusedChainsGateFailureIsReported(t *testing.T) {
 	pass("refused still", 0, 2, alone)
 }
 
-// TestARefusalOfALongName: a tenant may name the ref. The refusal's event is
+// TestARefusalOfALongName: the ref may have a long name. The refusal's event is
 // recorded once, so its note must fit: at most 1,024 bytes, or the API server
-// refuses it and the holder never says why. The note still shows which ref, on
-// one line, and the log line has the ref whole. A gate that failed too is said
-// beside it.
+// refuses it and the holder never says why. The note has the fixed words of the
+// refusal and nothing of the ref's name, and the log line has the ref whole. A
+// gate that failed too is said beside it, by its code and reason.
 func TestARefusalOfALongName(t *testing.T) {
 	const noteMax = 1024
 	ctx := context.Background()
@@ -776,14 +789,22 @@ func TestARefusalOfALongName(t *testing.T) {
 				if len(note) > noteMax {
 					t.Errorf("a note of %d bytes, over the API server's %d", len(note), noteMax)
 				}
-				if want := "/Secret/ns/" + strings.SplitN(name, "\n", 2)[0]; !strings.Contains(note, quotedStart(want)) || !strings.Contains(note, "without a Next") {
-					t.Errorf("the note %.600q doesn't show the ref, or what to do", note)
+				// the probe is the start of the name: ten runes of it, which the fixed words don't hold
+				probe := string([]rune(name)[:min(10, len([]rune(name)))])
+				if strings.Contains(ErrChainsNotSupported.Error(), probe) {
+					t.Fatalf("control: the fixed words hold %q, the probe for the name", probe)
 				}
-				if want := map[bool]int{true: 1}[gateFails]; strings.Count(note, "\n") != want { // errors.Join's
-					t.Errorf("the note %.600q has %d line breaks, want %d", note, strings.Count(note, "\n"), want)
+				if !strings.Contains(note, "without a Next") {
+					t.Errorf("the note %.600q doesn't say what to do", note)
 				}
-				if gateFails && !strings.Contains(note, "the A1 is down") {
-					t.Errorf("the note %.600q doesn't say why the gate failed", note)
+				if strings.Contains(note, probe) || strings.Contains(note, "/Secret/ns/") {
+					t.Errorf("the note %.600q shows the ref", note)
+				}
+				if strings.Contains(note, "\n") { // one line: the joined errors are separated by a semicolon
+					t.Errorf("the note %.600q has a line break", note)
+				}
+				if gateFails && (!strings.Contains(note, "503 ServiceUnavailable") || strings.Contains(note, "the A1 is down")) {
+					t.Errorf("the note %.600q doesn't say by code and reason why the gate failed, or shows the server's words", note)
 				}
 				if len(log.got) != 1 || !strings.Contains(log.got[0], chained.ID().String()) {
 					t.Errorf("%d log lines, or one that cuts the ref", len(log.got))
@@ -791,16 +812,6 @@ func TestARefusalOfALongName(t *testing.T) {
 			})
 		}
 	}
-}
-
-// quotedStart is how a quoted, cut ref starts: its first 60 ASCII bytes.
-func quotedStart(s string) string {
-	for i, r := range s {
-		if r > 126 || i >= 60 {
-			return s[:i]
-		}
-	}
-	return s
 }
 
 // refusedGauge keeps credentialuse_refused_holders' last value.

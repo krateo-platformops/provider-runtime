@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -155,10 +156,10 @@ func updateKeeping(ctx context.Context, w client.Client, r client.Reader, obj cl
 		return err
 	}
 	if uid := obj.GetUID(); !f.noUIDCheck && uid != "" && stored.GetUID() != "" && stored.GetUID() != uid {
-		return conflict(gvk, obj, f.live(stored), fmt.Errorf("the object was replaced by another of the same name: its UID was %s, now %s", uid, stored.GetUID()))
+		return conflict(gvk, obj, f.live(stored), errors.New("the object was replaced by another of the same name"))
 	}
 	if rv := obj.GetResourceVersion(); !f.noVersionCheck && stored.GetResourceVersion() != rv {
-		return conflict(gvk, obj, f.live(stored), fmt.Errorf("the object has been modified; please apply your changes to the latest version and try again (its resourceVersion was %s, now %s)", rv, stored.GetResourceVersion()))
+		return conflict(gvk, obj, f.live(stored), errors.New("the object has been modified; please apply your changes to the latest version and try again"))
 	}
 
 	nu, err := w.Scheme().New(gvk)

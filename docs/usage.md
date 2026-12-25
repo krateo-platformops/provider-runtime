@@ -83,9 +83,9 @@ including scheme registration, the OTel-model logger and a runnable CRD — is
 
 **An error returned from `Connect`, `Observe`, `Create`, `Update` or `Delete`
 must not embed credentials, tokens, API keys, cookies, `Authorization` headers
-or a raw response body.** The runtime passes the error text on as it is, to
-every place below, and each of them is readable by more people than the
-Secret it came from:
+or a raw response body.** The runtime shows a shorter, uniform text of the
+error ([below](#the-public-text-of-an-error)) in these places; what your own
+code logs or writes is shown as you write it:
 
 - **The Synced condition.** `Synced=False/ReconcileError` carries the text, in
   its message, in the object's status
@@ -100,14 +100,63 @@ Secret it came from:
   `exception.message` of the failed step's span and of the `reconcile` root,
   and as their status description.
 
-Wrap the error with a message of your own and leave the secret-bearing part
-out: log a status code and a request ID rather than the body.
+Wrap the error with a message of your own and leave out what is not meant to
+be shown: log a status code and a request ID rather than the body.
 
 Krateo's collector redacts JWT-shaped values and credential-header keys from
-span text, but it can't recognise an opaque token, an API key or a response
-body inside free error text. It is a second line of defence; the rule above is
-the first. A hook to redact the error text at the source is not provided
-(#69).
+span text; it can't recognise other values inside free error text. It is a
+second line of defence; the rule above is the first.
+
+#### The public text of an error
+
+The runtime makes every error that comes from your code into one public text,
+once, on the line where it comes in (`Connect`, `Observe`, `Create`, `Update`,
+`Delete`, `Disconnect`, the rate-limit keys, the credential references, and a
+finalizer or critical-annotation updater of your own type; the library's own
+ones are its requests, given as an option or not). Its own
+requests about the managed resource (the read, the updates, the status write)
+get a public text too, naming the resource and the step. The five places above
+show that same text, and so does the error `Reconcile` returns to
+controller-runtime. Error messages are shorter and uniform:
+
+- An error of the Kubernetes API is shown by its code and reason
+  (`403 Forbidden`), without the server's message.
+- An error of your own is shown by the Go type of the innermost error, with
+  a note that its text is not shown here
+  (`*errors.errorString (its text is not shown here)`).
+- Words you wrapped around an error with `fmt.Errorf("...: %w", err)` are not
+  shown either.
+- `errors.Is`, `errors.As`, `errors.Unwrap` and the `k8s.io/apimachinery`
+  predicates (`IsConflict`, `IsNotFound`, ...) see through the public text to
+  the original error, so a conflict still requeues.
+
+To have words of your own in the text, write them as constants with
+`errortext` (`github.com/krateo-platformops/plumbing/kubeutil/errortext`):
+
+```go
+// Your own error, with fixed words:
+var errNoRegion = errortext.New("no region is configured")
+
+// Words of your own over an error from a call. The words must be a constant:
+return errortext.With(err, "cannot reach the vendor API")
+```
+
+Use these instead of `fmt.Errorf` and `errors.New` with a text that has values
+in it. `fmt.Errorf("get %s: %w", name, err)` is shown as the type of `err`
+alone, and `errors.New(fmt.Sprintf(...))` as its type; a value you want kept
+belongs in a log line of your own.
+
+An error the runtime could not recognise (also one you made with
+`errortext.With` or `errortext.Wrap` over an error it could not recognise;
+its text stays as you made it) gets one log line per pass with its
+Go types and the length of its text (`diagnosis`), and is counted by type in
+the `provider_runtime.reconcile.error.unrecognised` metric (a `type` label,
+at most 50 different, then `other`). [`WithErrorTexts`](./configuration.md#texts-of-errors)
+lists policies whose own text may be shown, adds a hint, and can add the full
+text to that one log line.
+
+`ExternalObservation.Diff` is not logged any more: the runtime logs that
+there is a difference and the length of its text.
 
 ## Migrating to v1.8.0
 
@@ -654,11 +703,12 @@ other object `Connect` reads, as a ref of its own. A chain, a ref with a `Next`,
 is **refused in this release**, and the whole list with it, direct refs
 included (`credentialuse.ErrChainsNotSupported`, §9):
 
-- a **new** object doesn't connect: `Synced=False/ReconcileError`, with the error
-  naming the ref, and `Ready=NotObserved`;
+- a **new** object doesn't connect: `Synced=False/ReconcileError`, with the
+  refusal's fixed words (the ref is not named there, only in the log), and
+  `Ready=NotObserved`;
 - an **established** object keeps working, with `Synced=True/ReconcileSuccess`
-  whose message is `credential-use: refs refused, not held: <the error, cut>
-  (§9)` for as long as it is refused. It keeps what it already holds, except
+  whose message is `credential-use: refs refused, not held: <the refusal's
+  fixed words> (§9)` for as long as it is refused. It keeps what it already holds, except
   the holds whose target withdrew consent, which the pass still drops
   (`acquire.go:452-474`). Nothing new is held, its direct refs included. The pass that isn't refused
   takes the message off, a failed one included (decided 2026-11-25). Any other

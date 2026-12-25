@@ -54,6 +54,7 @@ func TestNewMetricsRecordsData(t *testing.T) {
 	metrics.IncReconcileErrorRequeue(ctx)
 	metrics.AddReconcileInFlight(1)
 	metrics.IncReconcileFailure(ctx)
+	metrics.IncUnrecognisedError(ctx, "*errors.errorString")
 
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &rm); err != nil {
@@ -71,6 +72,9 @@ func TestNewMetricsRecordsData(t *testing.T) {
 	}
 	if !hasMetric(rm, "provider_runtime.reconcile.duration_seconds") {
 		t.Fatal("expected reconcile duration metric to be collected")
+	}
+	if !hasMetric(rm, "provider_runtime.reconcile.error.unrecognised") {
+		t.Fatal("expected unrecognised error metric to be collected")
 	}
 	if !hasMetric(rm, "provider_runtime.reconcile.queue.depth") {
 		t.Fatal("expected queue depth metric to be collected")
@@ -114,4 +118,43 @@ func hasMetric(rm metricdata.ResourceMetrics, name string) bool {
 	}
 
 	return false
+}
+
+// The counter of the errors that were not recognised has the Go type as its
+// only attribute.
+func TestUnrecognisedErrorCounterHasTheTypeAttribute(t *testing.T) {
+	reader := metric.NewManualReader()
+	provider := metric.NewMeterProvider(metric.WithReader(reader))
+	ctx := context.Background()
+	t.Cleanup(func() { _ = provider.Shutdown(ctx) })
+	metrics, err := newMetrics(provider.Meter("github.com/krateo-platformops/provider-runtime/test"))
+	if err != nil {
+		t.Fatalf("newMetrics() returned error: %v", err)
+	}
+	metrics.IncUnrecognisedError(ctx, "*errors.errorString")
+	metrics.IncUnrecognisedError(ctx, "*errors.errorString")
+	var nilMetrics *Metrics
+	nilMetrics.IncUnrecognisedError(ctx, "x") // nil-safe
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm); err != nil {
+		t.Fatalf("reader.Collect() returned error: %v", err)
+	}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "provider_runtime.reconcile.error.unrecognised" {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok || len(sum.DataPoints) != 1 {
+				t.Fatalf("data = %#v, want one data point of a sum", m.Data)
+			}
+			dp := sum.DataPoints[0]
+			if v, _ := dp.Attributes.Value("type"); v.AsString() != "*errors.errorString" || dp.Value != 2 || dp.Attributes.Len() != 1 {
+				t.Errorf("data point = %v with %v, want 2 of type *errors.errorString", dp.Value, dp.Attributes)
+			}
+			return
+		}
+	}
+	t.Fatal("the counter was not collected")
 }
