@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"unicode/utf8"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
@@ -42,8 +43,23 @@ func Truncate(s string) string {
 	return s[:cut]
 }
 
-// errorType names err's type the way the SDK's RecordError does.
+// errorType names err's type the way the SDK's RecordError does. An error that
+// is one of errortext's, which the runtime made from the provider's error at the
+// entrance, gives the type of the original error: exception.type is what it was
+// before the texts were made public. Only the top of err is looked through, as
+// the SDK looks only at the top.
 func errorType(err error) string {
+	for i := 0; i < 8; i++ {
+		e, ok := err.(*errortext.Error) //nolint:errorlint // only the error itself, as the SDK
+		if !ok {
+			break
+		}
+		orig := e.Unwrap()
+		if orig == nil {
+			break
+		}
+		err = orig
+	}
 	t := reflect.TypeOf(err)
 	if t.PkgPath() == "" && t.Name() == "" {
 		return t.String()

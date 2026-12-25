@@ -291,7 +291,7 @@ func TestCriticalWriteAfterFailedCreateKeepsAFreshTraceparent(t *testing.T) {
 		},
 		CreateFn: func(_ context.Context, _ resource.Managed) error { return errBoom },
 	})
-	if diff := cmp.Diff(errors.Wrap(errBoom, errReconcileCreate), err, test.EquateErrors()); diff != "" {
+	if diff := cmp.Diff(errors.Wrap(entered(errBoom), errReconcileCreate), err, test.EquateErrors()); diff != "" {
 		t.Errorf("Reconcile error: -want, +got:\n%s", diff)
 	}
 
@@ -574,7 +574,7 @@ func TestCriticalWriteAfterFailedCreateNeverWritesOntoAReplacedObject(t *testing
 		},
 		CreateFn: func(_ context.Context, _ resource.Managed) error { return errBoom },
 	})
-	if diff := cmp.Diff(errors.Wrap(errBoom, errReconcileCreate), err, test.EquateErrors()); diff != "" {
+	if diff := cmp.Diff(errors.Wrap(entered(errBoom), errReconcileCreate), err, test.EquateErrors()); diff != "" {
 		t.Errorf("Reconcile error: -want, +got:\n%s", diff)
 	}
 	requireNothingWrittenOntoTheNewObject(t, srv)

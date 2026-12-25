@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -94,7 +95,7 @@ type Acquired struct {
 
 // ErrHolderConflict is a conflict on the holder's own record write (A1). The
 // caller requeues at once (§8 step 5).
-var ErrHolderConflict = errors.New("credential-use: the holder changed while its record was written")
+var ErrHolderConflict error = errortext.New("credential-use: the holder changed while its record was written")
 
 // maxGuardedAttempts bounds A2's GET-and-patch on a custom resource (§6.2).
 const maxGuardedAttempts = 3
@@ -636,7 +637,8 @@ func (p *protocol) acquire(ctx context.Context, obj metav1.Object, refs []Ref) (
 	level := refs
 	for depth := 1; len(level) > 0; depth++ {
 		if depth > maxDepth {
-			return fail(fmt.Errorf("%w (%d)", errChainTooDeep, maxDepth), "Refs")
+			// fixed words and the limit, a number of the kind's options; errors.Is finds errChainTooDeep
+			return fail(errortext.NewError(fmt.Sprintf("%s (%d)", errChainTooDeep, maxDepth), errChainTooDeep), "Refs")
 		}
 		// Which refs of this level are held: those in the holder's own
 		// namespace, and those in another whose target consents (§11.3).
@@ -646,7 +648,8 @@ func (p *protocol) acquire(ctx context.Context, obj metav1.Object, refs []Ref) (
 		chained := false
 		for _, r := range level {
 			if r.GroupKind.Kind == "" || r.Name == "" {
-				return fail(fmt.Errorf("credential-use: ref %s has no kind or no name", r.ID()), "Refs")
+				// fixed words: the ref is not shown, a person typed whatever its kind and name hold
+				return fail(errNoKindOrName, "Refs")
 			}
 			id := r.ID()
 			if met(r) {
@@ -665,7 +668,9 @@ func (p *protocol) acquire(ctx context.Context, obj metav1.Object, refs []Ref) (
 				// only credential-use. keys, and a metadata change moves no
 				// generation, so nothing would enqueue its holders (§9.2,
 				// §10.4; the user's decision, 2026-11-21).
-				return fail(fmt.Errorf("%w: %s (set Content on its ProtectedKind)", errNextNeedsContent, id), "Refs")
+				// fixed words that say what to do; the ref is not shown.
+				// errors.Is finds errNextNeedsContent.
+				return fail(errortext.NewError(errNextNeedsContent.Error()+" (set Content on its ProtectedKind)", errNextNeedsContent), "Refs")
 			}
 			if p.isDisowned(r.GroupKind) {
 				more, err := disown(r)
@@ -856,7 +861,12 @@ func (p *protocol) acquire(ctx context.Context, obj metav1.Object, refs []Ref) (
 					a.Unheld = append(a.Unheld, Unheld{Ref: r, Reason: ReasonDeleting})
 					unfollowed = unfollowed || r.Next != nil
 					if !established {
-						return fail(fmt.Errorf("credential %s %s/%s is being deleted and can't be held; not connecting until it is replaced or the reference changes", id.Kind, id.Namespace, id.Name), "Deleting")
+						// The words are fixed (design §12: they say what to do), and the kind,
+						// namespace and name are those of an object that exists: the class
+						// Deleting is the API server's answer about it. They are checked API
+						// names, not something a person typed, so the text is public as it is.
+						return fail(errortext.NewError(fmt.Sprintf("credential %s %s/%s is being deleted and can't be held; not connecting until it is replaced or the reference changes",
+							id.Kind, id.Namespace, id.Name), nil), "Deleting")
 					}
 					a.Degraded, a.Err = true, err
 					p.reports.Degraded(p.holder, "Deleting")
@@ -1264,7 +1274,8 @@ func (p *protocol) establishCheck(ctx context.Context, cc callContexts, obj meta
 		// It is held now, but what it leads to isn't: establishing now
 		// would leave the end of the chain unprotected. The next pass
 		// follows it (§9.1).
-		return true, false, fmt.Errorf("credential-use: %s appeared before establishing, and its chain isn't held yet", id)
+		// the object of id exists: it was just held, so its names are checked API names
+		return true, false, errortext.NewError(fmt.Sprintf("credential-use: %s appeared before establishing, and its chain isn't held yet", id), nil)
 	}
 	return true, false, nil
 }

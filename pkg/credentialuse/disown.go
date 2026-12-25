@@ -459,7 +459,7 @@ func (s *Shared) disownPass(ctx context.Context, t *Tracker, set disownSet) {
 				if id.Namespace != "" {
 					where = append(where, kindVouch(id))
 				}
-				texts = append(texts, err.Error())
+				texts = append(texts, publicText(err))
 				continue
 			}
 			n := countPrefix(m.Finalizers, t.prefix)
@@ -512,7 +512,7 @@ func (s *Shared) disownPass(ctx context.Context, t *Tracker, set disownSet) {
 			id := ID{Group: o.gk.Group, Kind: o.gk.Kind, Namespace: o.m.Namespace, Name: o.m.Name}
 			unstripped[id] = true
 			t.warn("credential-use: Disown couldn't strip a protected object; the next pass retries",
-				"object", unheldRef(id), "error", err.Error())
+				"object", unheldRef(id), "error", publicText(err))
 		}
 	}
 	for i := range holders {
@@ -525,7 +525,7 @@ func (s *Shared) disownPass(ctx context.Context, t *Tracker, set disownSet) {
 			continue // its record may be all that names them
 		}
 		if _, err := srv.Patch(ctx, t.gk, h.Namespace, h.Name, types.MergePatchType, patch); err != nil && Classify(err) != ClassNotFound {
-			t.warn("credential-use: Disown couldn't strip a holder's record; the next pass retries", "holder", h.Namespace+"/"+h.Name, "error", err.Error())
+			t.warn("credential-use: Disown couldn't strip a holder's record; the next pass retries", "holder", h.Namespace+"/"+h.Name, "error", publicText(err))
 		}
 	}
 	if len(perName) > 0 {
@@ -541,7 +541,7 @@ func (s *Shared) disownPass(ctx context.Context, t *Tracker, set disownSet) {
 	// strip, and each is read once more after the removal (§10.6.2). A line
 	// added since the read above stays, and is the next pass's.
 	if err := t.idx.empty(ctx, t.freeLines(ctx, srv, lined, unstripped, vouched)); err != nil {
-		t.warn("credential-use: Disown couldn't empty the index; the next pass retries", "index", t.idx.ref(), "error", err.Error())
+		t.warn("credential-use: Disown couldn't empty the index; the next pass retries", "index", t.idx.ref(), "error", publicText(err))
 	}
 }
 
@@ -602,14 +602,14 @@ func holdersNaming(holders []metav1.PartialObjectMetadata, ids map[ID]bool) stri
 // CRD.
 func (t *Tracker) reportDisownUnlined(err error, holders string) {
 	t.warn("credential-use: Disown couldn't add the index lines of the objects the records name; it doesn't strip those records, and its count stays unknown",
-		"kind", t.gk.String(), "index", t.idx.ref(), "holders", holders, "error", err.Error())
+		"kind", t.gk.String(), "index", t.idx.ref(), "holders", holders, "error", publicText(err))
 	if !errors.Is(err, errIndexFull) {
 		return
 	}
 	crd := &metav1.PartialObjectMetadata{ObjectMeta: metav1.ObjectMeta{Name: t.crdName}}
 	crd.SetGroupVersionKind(crdGVR.GroupVersion().WithKind("CustomResourceDefinition"))
 	t.s.events.record(crd, "Warning", EventDisownIndexFull, "the index "+t.idx.ref()+
-		" can't take the lines of the objects the records of "+holders+" name, so Disown doesn't strip those records, and held-count stays unknown: raise SharedOptions.IndexMaxLines, or correct a record that names what its holder doesn't use (§7.4): "+err.Error())
+		" can't take the lines of the objects the records of "+holders+" name, so Disown doesn't strip those records, and held-count stays unknown: raise SharedOptions.IndexMaxLines, or correct a record that names what its holder doesn't use (§7.4): "+publicText(err))
 }
 
 // EventDisownUnreadable (Warning, on the holder kind's CRD): Disown can't
@@ -814,7 +814,7 @@ func (s *Shared) writeDisownCount(ctx context.Context, t *Tracker, set disownSet
 	for attempt := range maxCRDWriteAttempts {
 		crd, err := crds.Get(ctx, t.crdName, metav1.GetOptions{})
 		if err != nil {
-			t.warn("credential-use: Disown couldn't read the CRD to write its count", "crd", t.crdName, "error", err.Error())
+			t.warn("credential-use: Disown couldn't read the CRD to write its count", "crd", t.crdName, "error", publicText(err))
 			return false
 		}
 		ann := crd.GetAnnotations()
@@ -851,7 +851,7 @@ func (s *Shared) writeDisownCount(ctx context.Context, t *Tracker, set disownSet
 			return settled
 		}
 		if Classify(err) != ClassConflict {
-			t.warn("credential-use: Disown couldn't write its count on the CRD; the next pass writes it", "crd", t.crdName, "error", err.Error())
+			t.warn("credential-use: Disown couldn't write its count on the CRD; the next pass writes it", "crd", t.crdName, "error", publicText(err))
 			return false
 		}
 		last = err
@@ -866,7 +866,7 @@ func (s *Shared) writeDisownCount(ctx context.Context, t *Tracker, set disownSet
 	if starved {
 		sinkMetrics{t}.CRDWriteStarved(kindLabel(t.gk))
 		t.warn("credential-use: Disown's count write conflicted on every attempt, three passes in a row; the next pass writes it",
-			"crd", t.crdName, "attempts", maxCRDWriteAttempts, "lastConflict", last.Error())
+			"crd", t.crdName, "attempts", maxCRDWriteAttempts, "lastConflict", publicText(last))
 	}
 	return false
 }
@@ -1116,7 +1116,7 @@ func (s *Shared) disownOff(ctx context.Context, t *Tracker, now time.Time) {
 	// Guarded by the version the informer has: one that set the switch
 	// again since conflicts, and the next look reads it.
 	if _, err := s.c.Dynamic.Resource(crdGVR).Patch(ctx, t.crdName, types.MergePatchType, data, metav1.PatchOptions{}); err != nil && Classify(err) != ClassConflict {
-		t.warn("credential-use: couldn't clear Disown's count from the CRD after the switch was removed", "crd", t.crdName, "error", err.Error())
+		t.warn("credential-use: couldn't clear Disown's count from the CRD after the switch was removed", "crd", t.crdName, "error", publicText(err))
 	}
 }
 
@@ -1140,5 +1140,5 @@ func (t *Tracker) reportDisownFailed(ctx context.Context, what string, err error
 	crd.SetGroupVersionKind(crdGVR.GroupVersion().WithKind("CustomResourceDefinition"))
 	t.s.events.record(crd, "Warning", EventDisownUnreadable, "Disown can't "+what+" ("+shortError(err)+"), so held-count stays unknown: "+remedy)
 	t.warn("credential-use: Disown can't read what it counts; its count stays unknown until it can (§7.4)",
-		"kind", t.gk.String(), "what", what, "why", shortError(err), "error", err.Error())
+		"kind", t.gk.String(), "what", what, "why", shortError(err), "error", publicText(err))
 }

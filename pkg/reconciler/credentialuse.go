@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,6 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/controller-runtime/pkg/source"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	prv1 "github.com/krateo-platformops/provider-runtime/apis/common/v1"
 	"github.com/krateo-platformops/provider-runtime/pkg/credentialuse"
 	pkgerrors "github.com/krateo-platformops/provider-runtime/pkg/errors"
@@ -187,7 +187,8 @@ func (c *credentialUse) ready(kind string) error {
 }
 
 func sourceNotStarted(kind string) error {
-	return fmt.Errorf("credential-use source for %s was not started: add .WatchesRawSource(r.CredentialUseSource()) to the controller", kind)
+	// fixed words and the Reconciler's kind, which the program chose
+	return errortext.NewError(fmt.Sprintf("credential-use source for %s was not started: add .WatchesRawSource(r.CredentialUseSource()) to the controller", kind), nil)
 }
 
 // setupCredentialUse wires credential-use for the Reconciler's kind, once
@@ -207,7 +208,7 @@ func (r *Reconciler) setupCredentialUse(m manager.Manager, gvk schema.GroupVersi
 	if m.GetConfig() != nil {
 		var err error
 		if s, c.wiring, err = wiringFor(m, s); err != nil {
-			c.fail(fmt.Errorf("credential-use: %s: %w", r.kind, err))
+			c.fail(r.fromLibrary(errortext.NewError("credential-use: "+r.kind+": "+errortext.PublicText(err, errortext.Object{}, ""), err)))
 			return
 		}
 	}
@@ -217,8 +218,8 @@ func (r *Reconciler) setupCredentialUse(m manager.Manager, gvk schema.GroupVersi
 	}
 	nf, ok := r.managed.Finalizer.(resource.NamedFinalizer)
 	if !ok || nf.FinalizerName() == "" {
-		c.fail(fmt.Errorf("credential-use: %s: the Finalizer given with WithFinalizer doesn't implement resource.NamedFinalizer, "+
-			"so objects that carry it can't be told from new ones (§7.5): give it a FinalizerName", r.kind))
+		c.fail(errortext.NewError(fmt.Sprintf("credential-use: %s: the Finalizer given with WithFinalizer doesn't implement resource.NamedFinalizer, "+
+			"so objects that carry it can't be told from new ones (§7.5): give it a FinalizerName", r.kind), nil))
 		return
 	}
 	c.owners = ownerFinalizers(nf)
@@ -239,7 +240,16 @@ func (r *Reconciler) setupCredentialUse(m manager.Manager, gvk schema.GroupVersi
 			if !ok {
 				return nil, fmt.Errorf("credential-use: %T is not a managed resource", obj)
 			}
-			return refs.CredentialRefs(mg)
+			// the provider's code. The library calls this closure more than once in
+			// a pass (CheckRead for each read of an unnamed object, and every
+			// Acquire), with no pass's context, so nothing is diagnosed or counted
+			// here: the error goes out as its public text inside a providerRefsError,
+			// and acquireCredentials, once per pass, diagnoses and counts it.
+			rs, err := refs.CredentialRefs(mg)
+			if err != nil {
+				return rs, &providerRefsError{public: r.wrapErr(err, errortext.Object{}, ""), original: err}
+			}
+			return rs, nil
 		},
 		Protected:      c.kind.Protected,
 		MaxDepth:       c.kind.MaxDepth,
@@ -257,12 +267,27 @@ func (r *Reconciler) setupCredentialUse(m manager.Manager, gvk schema.GroupVersi
 	}
 	t, err := s.Track(context.Background(), o)
 	if err != nil {
-		c.fail(err)
+		// the setup error goes to Reconcile's result, the runnables and the
+		// program's log: it shows what a person has to do and the code and reason of the API's answer
+		c.fail(r.fromLibrary(err))
 		return
 	}
 	c.tracker = t
 	c.src.tracker = t
 }
+
+// providerRefsError is what the references closure returns when the provider's
+// CredentialRefs failed: the error as the runtime shows any error (its public
+// text, which Error and Unwrap give, so errors.Is and errors.As find what they
+// found before), and the provider's own error, which acquireCredentials
+// diagnoses and counts, once per pass. The text is never made from original.
+type providerRefsError struct {
+	public   error
+	original error
+}
+
+func (e *providerRefsError) Error() string { return e.public.Error() }
+func (e *providerRefsError) Unwrap() error { return e.public }
 
 // CredentialUseSource is the source the controller must watch when the
 // connecter implements CredentialRefsProvider:
@@ -326,7 +351,7 @@ type credentialUseSource struct {
 // the informers if nothing has yet.
 func (s *credentialUseSource) Start(_ context.Context, q workqueue.TypedRateLimitingInterface[reconcile.Request]) error {
 	if q == nil {
-		return errors.New("credential-use: the source was started without a queue")
+		return errortext.New("credential-use: the source was started without a queue")
 	}
 	s.queue.Store(&q)
 	s.started.Store(true)
@@ -356,7 +381,7 @@ func (s *credentialUseSource) WaitForSync(ctx context.Context) error {
 			default:
 			}
 		}
-		return fmt.Errorf("credential-use: %s isn't tracked", s.kind)
+		return errortext.NewError(fmt.Sprintf("credential-use: %s isn't tracked", s.kind), nil)
 	}
 	tick := time.NewTicker(sourceSyncPoll)
 	defer tick.Stop()
@@ -424,7 +449,7 @@ func comparableKey(m manager.Manager) bool {
 // runnables, adding them to m on first use.
 func wiringFor(m manager.Manager, s *credentialuse.Shared) (*credentialuse.Shared, *sharedWiring, error) {
 	if !comparableKey(m) {
-		return nil, nil, fmt.Errorf("the manager, a %T, can't key the per-manager registry", m)
+		return nil, nil, errortext.NewError(fmt.Sprintf("the manager, a %T, can't key the per-manager registry", m), nil)
 	}
 	reg := &credentialUseRegistry
 	reg.mu.Lock()
@@ -444,10 +469,10 @@ func wiringFor(m manager.Manager, s *credentialuse.Shared) (*credentialuse.Share
 	}
 	w := newSharedWiring(s)
 	if err := m.Add(informerRunnable{w}); err != nil {
-		return nil, nil, fmt.Errorf("adding the informer runnable: %w", err)
+		return nil, nil, errortext.With(err, "adding the informer runnable")
 	}
 	if err := m.Add(writeLoopsRunnable{w}); err != nil {
-		return nil, nil, fmt.Errorf("adding the write-loop runnable: %w", err)
+		return nil, nil, errortext.With(err, "adding the write-loop runnable")
 	}
 	reg.wirings[s] = w
 	return s, w, nil
@@ -470,15 +495,15 @@ func credentialUseClients(m manager.Manager) (credentialuse.Clients, error) {
 	cfg := m.GetConfig()
 	md, err := metadata.NewForConfig(cfg)
 	if err != nil {
-		return c, fmt.Errorf("building the metadata client: %w", err)
+		return c, errortext.With(err, "building the metadata client")
 	}
 	dyn, err := dynamic.NewForConfig(cfg)
 	if err != nil {
-		return c, fmt.Errorf("building the dynamic client: %w", err)
+		return c, errortext.With(err, "building the dynamic client")
 	}
 	disc, err := discovery.NewDiscoveryClientForConfig(cfg)
 	if err != nil {
-		return c, fmt.Errorf("building the discovery client: %w", err)
+		return c, errortext.With(err, "building the discovery client")
 	}
 	return credentialuse.Clients{
 		Metadata:  md,
@@ -526,7 +551,7 @@ func newSharedWiring(s *credentialuse.Shared) *sharedWiring {
 func (w *sharedWiring) startInformers() {
 	w.startOnce.Do(func() {
 		go func() {
-			w.runErr = w.s.RunInformers(w.runCtx)
+			w.runErr = errortext.Wrap(w.s.RunInformers(w.runCtx), errortext.Object{}, "") // the manager logs it
 			close(w.runDone)
 		}()
 	})
@@ -538,7 +563,7 @@ func (w *sharedWiring) runError() error {
 	if w.runErr != nil {
 		return w.runErr
 	}
-	return errors.New("credential-use: the informers stopped")
+	return errortext.New("credential-use: the informers stopped")
 }
 
 // fail makes both runnables return err, once.
@@ -566,7 +591,7 @@ func (w *sharedWiring) notWriting(kind string, now time.Time) error {
 	}
 	waited := now.Sub(w.waiting)
 	w.mu.Unlock()
-	err := fmt.Errorf("credential-use: %s was reconciled in a process whose write loops haven't started: they need leader election, and so must its controller (leave NeedLeaderElection unset, or true)", kind)
+	err := errortext.NewError(fmt.Sprintf("credential-use: %s was reconciled in a process whose write loops haven't started: they need leader election, and so must its controller (leave NeedLeaderElection unset, or true)", kind), nil)
 	if waited >= sourceStartTimeout {
 		w.fail(err)
 	}
@@ -664,7 +689,7 @@ func (l writeLoopsRunnable) run(ctx context.Context, writeLoops func(context.Con
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	errc := make(chan error, 1)
-	go func() { errc <- writeLoops(ctx) }()
+	go func() { errc <- errortext.Wrap(writeLoops(ctx), errortext.Object{}, "") }() // the manager logs it
 	w.writing.Store(true)
 	check := max(sourceStartTimeout/8, 10*time.Millisecond)
 	tick := time.NewTicker(check)
@@ -823,15 +848,15 @@ func refusedSynced(managed resource.Managed, start passConditions, refused strin
 	managed.SetConditions(start.keep(c.WithMessage(refusedPrefix + refused + " (§9)")))
 }
 
-// refusalOf is the refusal of an established holder's pass, on one line, or "":
-// the first line of its error, which errors.Join puts first, before a failed
-// gate's (credentialuse.ErrChainsNotSupported).
+// refusalOf is the refusal of an established holder's pass, or "": the fixed
+// words of credentialuse.ErrChainsNotSupported, once however many refs were
+// refused (the refusal names the first) and whatever a failed gate adds after it
+// (errors.Join). No ref is in it: the log line has it.
 func refusalOf(a credentialuse.Acquired) string {
 	if !a.Degraded || !errors.Is(a.Err, credentialuse.ErrChainsNotSupported) {
 		return ""
 	}
-	line, _, _ := strings.Cut(a.Err.Error(), "\n")
-	return line
+	return credentialuse.ErrChainsNotSupported.Error()
 }
 
 // requeue applies retryAfter to the pass's result: a pass that ends without
@@ -876,15 +901,37 @@ func (r *Reconciler) acquireCredentials(ctx, externalCtx context.Context, log lo
 		}
 	}
 	pass.event(tracing.EventCredentialUseAcquire, acquireAttributes(a, err)...)
+	// The provider's CredentialRefs failed in Acquire, for a new object and for
+	// an established one (Degraded) alike: it is diagnosed and counted here,
+	// once for the pass, with the pass's context and log. Nothing else of this
+	// pass counts it: BeforeEstablish doesn't ask for the references again, and
+	// the closure doesn't count.
+	var refsErr *providerRefsError
+	if errors.As(err, &refsErr) || errors.As(a.Err, &refsErr) {
+		_ = r.entrance(ctx, log, managed, refsErr.original)
+	}
+	// The failure of Acquire comes in once, here, for the conflict and for a
+	// refusal alike. It is what the credential-use library returns, not the
+	// provider's code, so it only gets its public text (fromLibrary): an error
+	// of the provider's inside it was diagnosed and counted when the references
+	// closure returned it. refusalOf does not read the text of a.Err: it
+	// gives the fixed words of ErrChainsNotSupported.
+	var failure error
+	switch {
+	case errors.Is(err, credentialuse.ErrHolderConflict):
+		failure = r.fromLibrary(err)
+	case a.MustNotConnect:
+		failure = r.fromLibrary(a.Err)
+	}
 	if errors.Is(err, credentialuse.ErrHolderConflict) {
-		log.Debug("The credential-use record write conflicted; requeueing", "error", err)
+		log.Debug("The credential-use record write conflicted; requeueing", "error", failure)
 		pass.conflict(tracing.StepCredentialUse)
 		return managed, externalCtx, rateLimitedRequeue(), true, nil
 	}
 	if a.MustNotConnect {
-		passErr := a.Err
+		passErr := failure
 		if passErr == nil {
-			passErr = errors.New(errCredentialUseUnheld)
+			passErr = errortext.New(errCredentialUseUnheld)
 		}
 		log.Debug("Not connecting: the object's credentials can't be held", "error", passErr)
 		markNotObserved(managed, passErr)
@@ -908,6 +955,7 @@ func (r *Reconciler) acquireCredentials(ctx, externalCtx context.Context, log lo
 			if kerrors.IsNotFound(err) {
 				return managed, externalCtx, reconcile.Result{}, true, nil
 			}
+			err = r.own(err, managed, "get")
 			log.Debug("Cannot read the managed resource again after the credential-use record write", "error", err)
 			return managed, externalCtx, reconcile.Result{}, true, pkgerrors.Wrap(err, errGetManaged)
 		}
@@ -946,11 +994,12 @@ func ownerFinalizers(nf resource.NamedFinalizer) []string {
 // just before RemoveFinalizer's Update. When the finalizer is already gone, so
 // RemoveFinalizer would write nothing, and the record is present, the
 // record's removal is an Update of its own (R12).
-func (r *Reconciler) removeFinalizer(ctx context.Context, mg resource.Managed) error {
+func (r *Reconciler) removeFinalizer(ctx context.Context, log logging.Logger, mg resource.Managed) error {
 	if !r.cu.active() || !r.cu.tracker.Forget(mg) || credentialuse.IsEstablished(mg, r.cu.owners) {
-		return r.managed.RemoveFinalizer(ctx, mg)
+		return r.finalizerErr(ctx, log, mg, r.managed.RemoveFinalizer(ctx, mg))
 	}
-	return pkgerrors.Wrap(resource.IgnoreNotFound(r.update(ctx, mg)), errUpdateManaged)
+	// the runtime's own request, about the managed resource
+	return pkgerrors.Wrap(r.own(resource.IgnoreNotFound(r.update(ctx, mg)), mg, "update"), errUpdateManaged)
 }
 
 // acquireAttributes are the credentialuse.acquire event's attributes for one

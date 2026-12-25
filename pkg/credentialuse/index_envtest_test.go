@@ -166,7 +166,7 @@ func TestIndexPointerWrittenOnce(t *testing.T) {
 		t.Fatal("the index wasn't created at start")
 	}
 	err := track(other)
-	if err == nil || !strings.Contains(err.Error(), "points at the index "+idx+"/"+widgetIndex) {
+	if err == nil || !strings.Contains(err.Error(), "points at another index ("+cu.AnnotationIndex+")") || strings.Contains(err.Error(), idx+"/"+widgetIndex) {
 		t.Fatalf("a process with another index = %v, want a refusal naming the pointer", err)
 	}
 	if got := widgetCRDAnnotations(t)[cu.AnnotationIndex]; got != idx+"/"+widgetIndex {

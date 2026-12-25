@@ -3,11 +3,11 @@ package credentialuse
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -36,7 +36,7 @@ func (p *protocol) epochRequeue() time.Duration {
 // ErrReleaseRejected is a release patch that failed against the very
 // resourceVersion it was built from: not contention but a defect, reported
 // and not retried (§6.2, L1 of the review of revision 16).
-var ErrReleaseRejected = errors.New("credential-use: a release patch was rejected by an unchanged object")
+var ErrReleaseRejected error = errortext.New("credential-use: a release patch was rejected by an unchanged object")
 
 // A ReleaseDecision is what one batch decided for one protected object, with
 // what it read: for diagnostics, and for the model's safety checks.

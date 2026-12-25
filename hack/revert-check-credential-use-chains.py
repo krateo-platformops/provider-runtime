@@ -112,8 +112,7 @@ MUTANTS = [
      [(EACH, sub(EACH, "chainRefused{r.ID()}", "ErrChainsNotSupported"))]),
     ("the error doesn't wrap the sentinel", CH,
      [("func (chainRefused) Unwrap() error { return ErrChainsNotSupported }", "func (chainRefused) Unwrap() error { return nil }")]),
-    ("the error has the ref whole", CH, [("quotedLine(e.id))", "e.id)")]),
-    ("the log line hasn't the ref whole", TR, [("\t\tkv = append(kv, \"ref\", chain.id.String()) // whole: the error cuts it\n", "\t\t_ = chain.id\n")]),
+    ("the log line hasn't the ref whole", TR, [("\t\tkv = append(kv, \"ref\", chain.id.String()) // whole: the error text has no ref\n", "\t\t_ = chain.id\n")]),
     # Its event and log line, once per holder.
     ("a joined error is suppressed as a refusal", TR,
      [("\trefused := errors.Is(a.Err, ErrChainsNotSupported) && a.gateErr == nil\n", "\trefused := errors.Is(a.Err, ErrChainsNotSupported)\n")]),
@@ -250,7 +249,6 @@ KILLERS = {
     "a refused pass empties the record": {C: "TestARefusedChainKeepsWhatItHeld", R: "TestCredentialUseRefusesAChain"},
     "the error doesn't name the ref": {C: "TestAcquireRefusesAChainBeforeAnyWrite|TestTheTrackerRefusesChains", R: "TestCredentialUseRefusesAChain"},
     "the error doesn't wrap the sentinel": {C: "TestAcquireRefusesAChainBeforeAnyWrite", R: "TestCredentialUseRefusesAChain"},
-    "the error has the ref whole": {C: "TestARefusalOfALongName"},
     "the log line hasn't the ref whole": {C: "TestARefusalOfALongName"},
     "the error doesn't say what to do": {C: "TestAcquireRefusesAChainBeforeAnyWrite", R: "TestCredentialUseRefusesAChain"},
     "a refused pass leaves the prober its refs": {C: "TestTheTrackerRefusesChains"},

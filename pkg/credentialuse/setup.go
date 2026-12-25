@@ -3,9 +3,9 @@ package credentialuse
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -48,8 +48,27 @@ func publishedOf(o Options) published {
 	}
 }
 
-// disagreement returns how got, read off the CRD, differs from want, or "".
+// disagreeingFields are the names of the settings that differ, and no value.
 // Durations are compared as durations, so "60s" and "1m0s" agree.
+func disagreeingFields(want, got published) []string {
+	var names []string
+	for _, f := range []struct{ name, w, g string }{
+		{"deletionGrace", want.DeletionGrace, got.DeletionGrace},
+		{"disownInterval", want.DisownInterval, got.DisownInterval},
+		{"timeoutBound", want.TimeoutBound, got.TimeoutBound},
+	} {
+		w, _ := time.ParseDuration(f.w)
+		if g, err := time.ParseDuration(f.g); err != nil || g != w {
+			names = append(names, f.name)
+		}
+	}
+	if want.DisownPasses != got.DisownPasses {
+		names = append(names, "disownPasses")
+	}
+	return names
+}
+
+// disagreement returns how got, read off the CRD, differs from want, or "".
 func disagreement(want, got published) string {
 	var diffs []string
 	durations := []struct {
@@ -93,7 +112,7 @@ func (s *Shared) publishConfig(ctx context.Context, o Options) error {
 		return err
 	}
 	if s.c.Dynamic == nil {
-		return errors.New("credential-use: Clients.Dynamic is required")
+		return errNeedDynamic
 	}
 	name := m.Resource.Resource + "." + m.Resource.Group
 	crds := s.c.Dynamic.Resource(crdGVR)
@@ -107,7 +126,7 @@ func (s *Shared) publishConfig(ctx context.Context, o Options) error {
 	check := func() (crd *unstructured.Unstructured, done bool, err error) {
 		crd, err = crds.Get(ctx, name, metav1.GetOptions{})
 		if err != nil {
-			return nil, false, fmt.Errorf("credential-use: reading the CRD of %s to publish its settings (%s): %w", gk, AnnotationConfig, err)
+			return nil, false, instruct(fmt.Sprintf("credential-use: reading the CRD of %s to publish its settings (%s)", gk, AnnotationConfig), err)
 		}
 		cur, ok := crd.GetAnnotations()[AnnotationConfig]
 		if !ok {
@@ -118,8 +137,10 @@ func (s *Shared) publishConfig(ctx context.Context, o Options) error {
 			return nil, false, fmt.Errorf("credential-use: %s on CRD %s can't be read: %w", AnnotationConfig, name, err)
 		}
 		if d := disagreement(want, got); d != "" {
-			return nil, false, fmt.Errorf("credential-use: this process's settings for %s disagree with those published on CRD %s (%s): %s; "+
-				"edit the annotation and restart every process of the kind to change them", gk, name, AnnotationConfig, d)
+			// the fields that differ are said by name; the published values are the annotation's: they aren't shown
+			return nil, false, said(fmt.Sprintf("credential-use: this process's settings for %s disagree with those published on CRD %s (%s) in %s; "+
+				"edit the annotation and restart every process of the kind to change them", gk, name, AnnotationConfig, strings.Join(disagreeingFields(want, got), ", ")),
+				fmt.Errorf("credential-use: this process's settings for %s disagree with those published on CRD %s (%s): %s", gk, name, AnnotationConfig, d))
 		}
 		return crd, true, nil
 	}
@@ -141,7 +162,7 @@ func (s *Shared) publishConfig(ctx context.Context, o Options) error {
 			return nil
 		}
 		if Classify(err) != ClassConflict {
-			return fmt.Errorf("credential-use: publishing the settings of %s on CRD %s: %w", gk, name, err)
+			return instruct(fmt.Sprintf("credential-use: publishing the settings of %s on CRD %s", gk, name), err)
 		}
 		last = err
 	}
@@ -150,6 +171,6 @@ func (s *Shared) publishConfig(ctx context.Context, o Options) error {
 	}
 	o.Metrics.CRDWriteStarved(kindLabel(gk))
 	o.Logger.Warn("credential-use: publishing the settings conflicted every time; they will be written at the next start",
-		"crd", name, "attempts", maxCRDWriteAttempts, "lastConflict", last.Error())
+		"crd", name, "attempts", maxCRDWriteAttempts, "lastConflict", publicText(last))
 	return nil
 }

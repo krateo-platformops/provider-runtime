@@ -2,12 +2,12 @@ package credentialuse
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -22,12 +22,12 @@ type Patch struct {
 var (
 	// ErrNotHeld: the object doesn't carry the finalizer a release would
 	// remove, so it is already released (§6.2 R1).
-	ErrNotHeld = errors.New("credential-use: the object doesn't carry the finalizer")
+	ErrNotHeld error = errortext.New("credential-use: the object doesn't carry the finalizer")
 	// ErrNoEpoch: the object carries the finalizer but not its epoch. Only a
 	// third party causes that, and R1 then sets a fresh epoch and requeues.
-	ErrNoEpoch = errors.New("credential-use: the object carries the finalizer but no epoch")
+	ErrNoEpoch error = errortext.New("credential-use: the object carries the finalizer but no epoch")
 	// ErrNothingToClean: the janitor found no label to remove.
-	ErrNothingToClean = errors.New("credential-use: no label to remove")
+	ErrNothingToClean error = errortext.New("credential-use: no label to remove")
 )
 
 // keys are the keys an acquiring write sets for holder kind K in holder
@@ -66,7 +66,7 @@ func AcquireStrategicPatch(holder schema.GroupKind, namespace, epoch string) (Pa
 		return Patch{}, err
 	}
 	if epoch == "" {
-		return Patch{}, errors.New("credential-use: an acquiring write needs an epoch")
+		return Patch{}, errortext.New("credential-use: an acquiring write needs an epoch")
 	}
 	body := map[string]any{"metadata": map[string]any{
 		"finalizers":  []string{k.finalizer},
@@ -88,11 +88,11 @@ func AcquireGuardedPatch(current metav1.Object, holder schema.GroupKind, namespa
 		return Patch{}, err
 	}
 	if epoch == "" {
-		return Patch{}, errors.New("credential-use: an acquiring write needs an epoch")
+		return Patch{}, errortext.New("credential-use: an acquiring write needs an epoch")
 	}
 	rv := current.GetResourceVersion()
 	if rv == "" {
-		return Patch{}, errors.New("credential-use: a guarded write needs the object's resourceVersion")
+		return Patch{}, errortext.New("credential-use: a guarded write needs the object's resourceVersion")
 	}
 	finalizers := slices.Clone(current.GetFinalizers())
 	if !slices.Contains(finalizers, k.finalizer) {
@@ -236,7 +236,7 @@ func RestoreEpochPatch(read metav1.Object, holder schema.GroupKind, namespace, e
 		return Patch{}, err
 	}
 	if epoch == "" {
-		return Patch{}, errors.New("credential-use: restoring an epoch needs an epoch")
+		return Patch{}, errortext.New("credential-use: restoring an epoch needs an epoch")
 	}
 	if !slices.Contains(read.GetFinalizers(), k.finalizer) {
 		return Patch{}, ErrNotHeld

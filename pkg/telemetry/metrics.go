@@ -56,6 +56,10 @@ type Metrics struct {
 	statusUpdateDuration metric.Float64Histogram
 	statusUpdateFailure  metric.Int64Counter
 
+	// unrecognisedError counts the errors whose text was not recognised, by the Go type of the
+	// innermost error (reconciler.UnrecognisedErrorRecorder).
+	unrecognisedError metric.Int64Counter
+
 	// Rate-limit governor (pkg/ratelimit).
 	rateLimitDeferrals         metric.Int64Counter
 	rateLimitSignals           metric.Int64Counter
@@ -185,6 +189,10 @@ func newMetrics(meter metric.Meter) (*Metrics, error) {
 		return nil, err
 	}
 	if m.statusUpdateFailure, err = meter.Int64Counter("provider_runtime.status.update.failure"); err != nil {
+		return nil, err
+	}
+	if m.unrecognisedError, err = meter.Int64Counter("provider_runtime.reconcile.error.unrecognised",
+		metric.WithDescription("Errors of the provider's code whose text the runtime did not recognise, by the Go type of the innermost error (at most 50 types, then other).")); err != nil {
 		return nil, err
 	}
 
@@ -508,6 +516,15 @@ func (m *Metrics) IncStatusUpdateFailure(ctx context.Context) {
 		return
 	}
 	m.statusUpdateFailure.Add(ctx, 1)
+}
+
+// IncUnrecognisedError counts one error that was not recognised, by the Go
+// type of its innermost error. The reconciler bounds the number of types.
+func (m *Metrics) IncUnrecognisedError(ctx context.Context, errType string) {
+	if m == nil {
+		return
+	}
+	m.unrecognisedError.Add(ctx, 1, metric.WithAttributes(attribute.String("type", errType)))
 }
 
 // IncRateLimitDeferral counts one deferred external call for key.

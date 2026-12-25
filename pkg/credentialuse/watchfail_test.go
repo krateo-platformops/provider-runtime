@@ -353,9 +353,9 @@ func TestAPerNameWatchsFailureIsLoggedOnce(t *testing.T) {
 		err  error
 		subs [][]string // each logged once per round
 	}{
-		"forbidden, per name":   {errTest403, [][]string{{"is forbidden", a.String()}, {"is forbidden", b.String()}}},
+		"forbidden, per name":   {errTest403, [][]string{{"403 Forbidden", a.String()}, {"403 Forbidden", b.String()}}},
 		"not served, per kind":  {errTest404, [][]string{{"a per-name informer can't list or watch", `"its kind isn't served"`}}},
-		"unreachable, per kind": {errors.New("connection refused"), [][]string{{"a per-name informer can't list or watch", "connection refused"}}},
+		"unreachable, per kind": {errors.New("connection refused"), [][]string{{"a per-name informer can't list or watch", "*errors.errorString (its text is not shown here)"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -421,7 +421,7 @@ func TestAStoppedPerNameWatchForgetsItsFailure(t *testing.T) {
 	}
 	n.follow([]ID{b})
 	n.watchFailed(ctx, nil, b, n.by[b], errTest403)
-	if got := sink.warned("is forbidden"); got != 2 {
+	if got := sink.warned("403 Forbidden"); got != 2 {
 		t.Errorf("the refusal was warned of %d times, want once for each watch: %q", got, sink.warns)
 	}
 }

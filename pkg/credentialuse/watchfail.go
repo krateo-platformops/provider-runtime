@@ -87,7 +87,7 @@ func (s *Shared) watchFailed(ctx context.Context, r *cache.Reflector, t *Tracker
 		return
 	}
 	t.warn("credential-use: "+what+" can't list or watch: it is retried with backoff, and this is logged once until it watches again",
-		"kind", t.gk.String(), "why", shortError(err), "error", err.Error())
+		"kind", t.gk.String(), "why", shortError(err), "error", publicText(err))
 }
 
 // watchRecovered returns what informer what calls when it watches again.
@@ -116,7 +116,7 @@ func (n *perNames) watchFailed(ctx context.Context, r *cache.Reflector, id ID, w
 	n.mu.Unlock()
 	if first {
 		n.t.warn("credential-use: a per-name informer can't list or watch: it is retried with backoff, and this is logged once, whatever the number of objects, until they all watch again",
-			"kind", n.t.gk.String(), "object", id.String(), "why", shortError(err), "error", err.Error())
+			"kind", n.t.gk.String(), "object", id.String(), "why", shortError(err), "error", publicText(err))
 	}
 }
 

@@ -142,12 +142,12 @@ func TestReleaseWithoutAHolderKind(t *testing.T) {
 		released bool
 		want     string
 	}{
-		"no one to ask":                     {answer: nil, want: "could not find the requested resource"},
+		"no one to ask":                     {answer: nil, want: "404 NotFound"},
 		"no holders":                        {answer: func(error) error { return nil }, released: true},
 		"no holders, P being deleted":       {answer: func(error) error { return nil }, deleting: true, released: true},
-		"the list's error":                  {answer: func(err error) error { return err }, want: "could not find the requested resource"},
-		"the list's error, P being deleted": {answer: func(err error) error { return err }, deleting: true, want: "could not find the requested resource"},
-		"the CRD can't be read":             {answer: func(err error) error { return fmt.Errorf("%w (and the CRD: no)", err) }, want: "and the CRD: no"},
+		"the list's error":                  {answer: func(err error) error { return err }, want: "404 NotFound"},
+		"the list's error, P being deleted": {answer: func(err error) error { return err }, deleting: true, want: "404 NotFound"},
+		"the CRD can't be read":             {answer: func(err error) error { return noted(err, "and the CRD: no") }, want: "404 NotFound, x; UnexpectedServerResponse (value not shown) (and the CRD: no)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
@@ -387,8 +387,8 @@ func TestNoHolders(t *testing.T) {
 			if err != nil && !errors.Is(err, errTest404) {
 				t.Errorf("noHolders = %v: it lost the list's error", err)
 			}
-			if err != nil && c.err != nil && !strings.Contains(err.Error(), c.err.Error()) {
-				t.Errorf("noHolders = %v: it lost the GET's error", err)
+			if err != nil && c.err != nil && (!errors.Is(err, c.err) || !strings.Contains(err.Error(), publicText(c.err))) {
+				t.Errorf("noHolders = %v: it lost the GET's error, %q", err, publicText(c.err))
 			}
 			if got := err != nil && strings.Contains(err.Error(), "restart the process"); got != (name == "it exists") {
 				t.Errorf("noHolders = %v: a restart is the advice while the CRD is there, and only then", err)

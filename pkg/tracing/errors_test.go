@@ -8,6 +8,8 @@ import (
 	"unicode/utf8"
 
 	"go.opentelemetry.io/otel/codes"
+
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 )
 
 // Truncate never exceeds MaxErrorText and never splits a rune.
@@ -64,6 +66,40 @@ func TestRecordError(t *testing.T) {
 	// The SDK's RecordError names a pointer type by its String form.
 	if attrs["exception.type"] != "*tracing.typedError" {
 		t.Errorf("exception.type = %q, want *tracing.typedError", attrs["exception.type"])
+	}
+}
+
+// An error that the runtime made public (errortext) is recorded with its public
+// text, and with the type of the original error: exception.type is what it was
+// before the texts were made public.
+func TestRecordErrorGivesTheTypeOfTheOriginal(t *testing.T) {
+	tp, rec := recorder(t)
+	_, span := StartReconcile(context.Background(), tp, obj, Decision{}, time.Now())
+	original := &typedError{msg: "a text with a value 4f1c"}
+	public := errortext.Wrap(original, errortext.Object{}, "")
+	RecordError(span, public)
+	// An error of ours made of fixed words has no original: it is its own type.
+	RecordError(span, errortext.New("fixed words"))
+	span.End()
+
+	events := onlySpan(t, rec).Events()
+	if len(events) != 2 {
+		t.Fatalf("events = %v, want two exceptions", events)
+	}
+	for i, want := range []struct{ typ, msg string }{
+		{"*tracing.typedError", public.Error()},
+		{"*errortext.Error", "fixed words"},
+	} {
+		attrs := map[string]string{}
+		for _, kv := range events[i].Attributes {
+			attrs[string(kv.Key)] = kv.Value.AsString()
+		}
+		if attrs["exception.type"] != want.typ || attrs["exception.message"] != want.msg {
+			t.Errorf("event %d: type %q message %q, want %q and %q", i, attrs["exception.type"], attrs["exception.message"], want.typ, want.msg)
+		}
+		if strings.Contains(attrs["exception.message"], "4f1c") {
+			t.Errorf("event %d shows the original text: %q", i, attrs["exception.message"])
+		}
 	}
 }
 

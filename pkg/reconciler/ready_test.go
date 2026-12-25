@@ -185,11 +185,11 @@ func TestReadyNotObservedOnError(t *testing.T) {
 				start:   available,
 				observe: func(resource.Managed) (ExternalObservation, error) { return ExternalObservation{}, errBoom },
 			},
-			wantSynced: errors.Wrap(errBoom, errReconcileObserve).Error(),
+			wantSynced: errors.Wrap(entered(errBoom), errReconcileObserve).Error(),
 		},
 		"ConnectError": {
 			setup:      readySetup{start: available, connectErr: errBoom},
-			wantSynced: errors.Wrap(errBoom, errReconcileConnect).Error(),
+			wantSynced: errors.Wrap(entered(errBoom), errReconcileConnect).Error(),
 		},
 	}
 
@@ -244,7 +244,7 @@ func TestReadyDeletingSurvivesObserveError(t *testing.T) {
 	mustHaveWrittenStatus(t, run)
 	wantCondition(t, run.persisted.GetCondition(prv1.TypeReady), prv1.Deleting())
 	wantCondition(t, run.persisted.GetCondition(prv1.TypeSynced),
-		prv1.ReconcileError(errors.Wrap(errBoom, errReconcileObserve)))
+		prv1.ReconcileError(errors.Wrap(entered(errBoom), errReconcileObserve)))
 }
 
 // A resource being deleted whose Observe fails before writing Ready: its fate is not in doubt,
@@ -261,7 +261,7 @@ func TestReadyDeletingOnObserveErrorWhileDeleted(t *testing.T) {
 	mustHaveWrittenStatus(t, run)
 	wantCondition(t, run.persisted.GetCondition(prv1.TypeReady), prv1.Deleting())
 	wantCondition(t, run.persisted.GetCondition(prv1.TypeSynced),
-		prv1.ReconcileError(errors.Wrap(errBoom, errReconcileObserve)))
+		prv1.ReconcileError(errors.Wrap(entered(errBoom), errReconcileObserve)))
 }
 
 // The same for a Connect failure on a resource being deleted.
@@ -314,7 +314,7 @@ func TestReadyAssessedErrorKeepsReady(t *testing.T) {
 	wantCondition(t, run.persisted.GetCondition(prv1.TypeReady), prv1.Available())
 	// ReadyAssessed changes nothing about how the error is reported.
 	wantCondition(t, run.persisted.GetCondition(prv1.TypeSynced),
-		prv1.ReconcileError(errors.Wrap(errWrite, errReconcileObserve)))
+		prv1.ReconcileError(errors.Wrap(entered(ReadyAssessed(errWrite)), errReconcileObserve)))
 }
 
 // After a NotObserved, a successful Observe that sets Ready is the contract working: Ready is

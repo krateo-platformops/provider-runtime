@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -47,7 +48,7 @@ type DisownReport struct {
 // ErrHolderCRDExists is DisownPrefix's refusal while the holder kind's CRD
 // exists, even while it is being deleted: its holders may still be deleting,
 // and need their refs (§7.4).
-var ErrHolderCRDExists = errors.New("credential-use: the holder kind's CRD still exists; use the Disown switch on it instead")
+var ErrHolderCRDExists error = errortext.New("credential-use: the holder kind's CRD still exists; use the Disown switch on it instead")
 
 // DisownPrefix strips a deleted holder kind's holds (§7.4): every finalizer
 // with the prefix credential-use.<kind>.<group>/, and its epoch, from every
@@ -65,10 +66,10 @@ func DisownPrefix(ctx context.Context, c Clients, o DisownPrefixOptions) (Disown
 		return rep, err
 	}
 	if c.Metadata == nil || c.Dynamic == nil || c.Mapper == nil {
-		return rep, errors.New("credential-use: Clients.Metadata, Clients.Dynamic and Clients.Mapper are required")
+		return rep, errNeedClients
 	}
 	if len(o.Protected) == 0 && len(o.Names) == 0 && o.Index == nil {
-		return rep, errors.New("credential-use: DisownPrefix needs Protected, Index or Names")
+		return rep, errortext.New("credential-use: DisownPrefix needs Protected, Index or Names")
 	}
 	if err := refuseWhileCRDExists(ctx, c, o.Holder); err != nil {
 		return rep, err

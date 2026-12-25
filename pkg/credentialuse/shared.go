@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -198,7 +199,7 @@ var namespaceGVR = schema.GroupVersionResource{Version: "v1", Resource: "namespa
 
 // errNamespaceSync is Run's error when the Namespace informer can't sync
 // (§7.5, L3): the consent gate and §5's namespace rows depend on it.
-var errNamespaceSync = errors.New("credential-use: cannot sync the Namespace informer: grant get, list and watch on namespaces")
+var errNamespaceSync error = errortext.New("credential-use: cannot sync the Namespace informer: grant get, list and watch on namespaces")
 
 // Shared is the process-wide state: one informer per protected kind, one per
 // holder kind, the Namespace informer, and the (K, N) batch queue, shared by
@@ -470,11 +471,11 @@ func (s *Shared) RunInformers(ctx context.Context) error {
 	}
 	if s.informerCtx != nil {
 		s.mu.Unlock()
-		return errors.New("credential-use: the informers are already running")
+		return errInformersRunning
 	}
 	if s.namespaces == nil {
 		s.mu.Unlock()
-		return errors.New("credential-use: Clients.Metadata is required")
+		return errNeedMetadata
 	}
 	s.informerCtx = ctx
 	var infs []informer
@@ -549,11 +550,11 @@ type informer struct {
 // list in every namespace, for §10.5's rechecks outside the caches.
 func (i informer) preflight(ctx context.Context, s *Shared) error {
 	if err := s.canAccessNamed(ctx, i.gvr, i.ns, i.name, "list", "watch"); err != nil {
-		return fmt.Errorf("credential-use: cannot run %s: grant list and watch on %s: %w", i.what, i.gvr.GroupResource(), err)
+		return instruct(fmt.Sprintf("credential-use: cannot run %s: grant list and watch on %s", i.what, i.gvr.GroupResource()), err)
 	}
 	if i.clusterList {
 		if err := s.canAccess(ctx, i.gvr, "", "list"); err != nil {
-			return fmt.Errorf("credential-use: cannot run %s: SharedOptions.Namespaces restricts its cache, and the held objects outside it are rechecked with a list in every namespace (§10.5): grant list on %s in every namespace: %w", i.what, i.gvr.GroupResource(), err)
+			return instruct(fmt.Sprintf("credential-use: cannot run %s: SharedOptions.Namespaces restricts its cache, and the held objects outside it are rechecked with a list in every namespace (§10.5): grant list on %s in every namespace", i.what, i.gvr.GroupResource()), err)
 		}
 	}
 	return nil
@@ -576,7 +577,7 @@ func (s *Shared) canAccess(ctx context.Context, gvr schema.GroupVersionResource,
 // object when name is "".
 func (s *Shared) canAccessNamed(ctx context.Context, gvr schema.GroupVersionResource, namespace, name string, verbs ...string) error {
 	if s.c.Dynamic == nil {
-		return errors.New("credential-use: Clients.Dynamic is required")
+		return errNeedDynamic
 	}
 	for _, verb := range verbs {
 		review := &unstructured.Unstructured{Object: map[string]any{
@@ -588,17 +589,24 @@ func (s *Shared) canAccessNamed(ctx context.Context, gvr schema.GroupVersionReso
 		}}
 		out, err := s.c.Dynamic.Resource(ssarGVR).Create(ctx, review, metav1.CreateOptions{})
 		if err != nil {
-			return fmt.Errorf("checking %s on %s: %w", verb, gvr.GroupResource(), err)
+			return instruct(fmt.Sprintf("checking %s on %s", verb, gvr.GroupResource()), err)
 		}
 		if allowed, _, _ := unstructured.NestedBool(out.Object, "status", "allowed"); !allowed {
-			return fmt.Errorf("%s on %s isn't allowed", verb, gvr.GroupResource())
+			return saidf("%s on %s isn't allowed", verb, gvr.GroupResource())
 		}
 	}
 	return nil
 }
 
 // errForbidden marks a list or watch the API server forbade.
-var errForbidden = errors.New("credential-use: forbidden")
+var errForbidden error = errortext.New("credential-use: forbidden")
+
+// forbiddenAt is the start error of what, an informer whose list or watch the
+// API server forbade: it is errForbidden for errors.Is, and says what to grant.
+func forbiddenAt(what string, err error) error {
+	return said("credential-use: "+what+" is forbidden: grant list and watch on its kind: "+publicText(err),
+		fmt.Errorf("%w: %s: %w", errForbidden, what, err))
+}
 
 // namespaceInformer names the Namespace informer in messages.
 const namespaceInformer = "the Namespace informer"
@@ -645,7 +653,7 @@ func (s *Shared) waitSynced(ctx context.Context, synced func() bool, what string
 		return nil
 	case err := <-forbidden:
 		cancel()
-		return fmt.Errorf("%w: %s: %w", errForbidden, what, err)
+		return forbiddenAt(what, err)
 	}
 }
 
@@ -733,7 +741,7 @@ func (s *Shared) Track(ctx context.Context, o Options) (*Tracker, error) {
 		if t := s.trackers[gk]; t != nil {
 			s.mu.Unlock()
 			if !equalOptions(t.o, o) {
-				return nil, fmt.Errorf("credential-use: %s is already tracked with other options", gk)
+				return nil, saidf("credential-use: %s is already tracked with other options", gk)
 			}
 			t.rebind(o)
 			return t, nil
@@ -870,9 +878,9 @@ func (s *Shared) trackerOrPark(k batchKey, ids []ID) *Tracker {
 func (s *Shared) trackFailed(gk schema.GroupKind, err error) error {
 	select {
 	case <-s.runDone:
-		return fmt.Errorf("credential-use: tracking %s: RunInformers has ended: %w", gk, err)
+		return instruct(fmt.Sprintf("credential-use: tracking %s: RunInformers has ended", gk), err)
 	default:
-		return fmt.Errorf("credential-use: tracking %s: %w", gk, err)
+		return instruct(fmt.Sprintf("credential-use: tracking %s", gk), err)
 	}
 }
 
@@ -887,7 +895,7 @@ func (s *Shared) neverTracked(ctx context.Context, o Options) (bool, error) {
 	}
 	crd, err := s.c.Dynamic.Resource(crdGVR).Get(ctx, m.Resource.Resource+"."+m.Resource.Group, metav1.GetOptions{})
 	if err != nil {
-		return false, fmt.Errorf("credential-use: reading the CRD of %s for its history (%s, %s): %w", o.Holder.GroupKind(), AnnotationIndex, AnnotationConfig, err)
+		return false, instruct(fmt.Sprintf("credential-use: reading the CRD of %s for its history (%s, %s)", o.Holder.GroupKind(), AnnotationIndex, AnnotationConfig), err)
 	}
 	ann := crd.GetAnnotations()
 	_, pointer := ann[AnnotationIndex]
@@ -967,7 +975,7 @@ func (s *Shared) track(caller, ctx context.Context, o Options, mine *inflight) (
 			s.releaseLocked(ps)
 			s.releaseModesLocked(o)
 			s.mu.Unlock()
-			return nil, setupFailed(fmt.Errorf("credential-use: %s: protected kind %s has Content %v, but another holder kind tracks it with Content %v",
+			return nil, setupFailed(saidf("credential-use: %s: protected kind %s has Content %v, but another holder kind tracks it with Content %v",
 				gk, k.gk, built[k].content, p.content))
 		}
 		p.claims++
@@ -1136,7 +1144,7 @@ func (s *Shared) startShared(ictx context.Context, p *protectedInformer) {
 	s.setStop(p, pstop)
 	_ = p.inf.SetWatchErrorHandlerWithContext(func(ctx context.Context, r *cache.Reflector, err error) {
 		if apierrors.IsForbidden(err) && !p.inf.HasSynced() {
-			p.fail(fmt.Errorf("%w: %s: %w", errForbidden, p.what(), err))
+			p.fail(forbiddenAt(p.what(), err))
 		}
 		s.watchFailed(ctx, r, nil, p.what(), p.inf.HasSynced(), err)
 	})
@@ -1190,26 +1198,26 @@ func (s *Shared) validate(o Options) (Options, error) {
 		return o, err
 	}
 	if s.c.Mapper == nil || s.c.Metadata == nil || s.c.Dynamic == nil {
-		return o, errors.New("credential-use: Clients.Metadata, Clients.Dynamic and Clients.Mapper are required")
+		return o, errNeedClients
 	}
 	m, err := s.c.Mapper.RESTMapping(gk, o.Holder.Version)
 	if err != nil {
-		return o, fmt.Errorf("credential-use: the holder kind %s can't be mapped: %w", o.Holder, err)
+		return o, instruct(fmt.Sprintf("credential-use: the holder kind %s can't be mapped", o.Holder), err)
 	}
 	// The declared version is the one mapped here (§6.2): an empty one becomes
 	// the mapper's answer, now, for the tracker's life.
 	o.Holder = m.GroupVersionKind
 	if len(o.OwnerFinalizers) == 0 {
-		return o, fmt.Errorf("credential-use: %s: OwnerFinalizers is empty", gk)
+		return o, saidf("credential-use: %s: OwnerFinalizers is empty", gk)
 	}
 	if o.Refs == nil {
-		return o, fmt.Errorf("credential-use: %s: Refs is required", gk)
+		return o, saidf("credential-use: %s: Refs is required", gk)
 	}
 	if o.Enqueue == nil {
-		return o, fmt.Errorf("credential-use: %s: Enqueue is required (§7.2)", gk)
+		return o, saidf("credential-use: %s: Enqueue is required (§7.2)", gk)
 	}
 	if o.TimeoutBound <= 0 {
-		return o, fmt.Errorf("credential-use: %s: TimeoutBound is required (§7.3)", gk)
+		return o, saidf("credential-use: %s: TimeoutBound is required (§7.3)", gk)
 	}
 	if o.DeletionGrace == 0 {
 		o.DeletionGrace = DefaultDeletionGrace
@@ -1230,12 +1238,12 @@ func (s *Shared) validate(o Options) (Options, error) {
 		o.PollInterval = DefaultPollInterval
 	}
 	if o.DeletionGrace < 0 || o.ProbeInterval < 0 || o.DisownInterval < 0 || o.DisownPasses < 0 || o.MaxDepth < 0 || o.PollInterval < 0 {
-		return o, fmt.Errorf("credential-use: %s: a negative option", gk)
+		return o, saidf("credential-use: %s: a negative option", gk)
 	}
 	// DisownPasses zero passes span DisownPasses − 1 intervals: the first
 	// runs as soon as the switch is seen (the review of PR 6).
 	if span, need := time.Duration(o.DisownPasses-1)*o.DisownInterval, disownSpan(o.TimeoutBound, s.landingMargin()); span < need {
-		return o, fmt.Errorf("credential-use: %s: (DisownPasses − 1) × DisownInterval ((%d − 1) × %s), the span of the zero passes, is %s, below max(2 × TimeoutBound, TimeoutBound + %s) = %s with TimeoutBound %s: "+
+		return o, saidf("credential-use: %s: (DisownPasses − 1) × DisownInterval ((%d − 1) × %s), the span of the zero passes, is %s, below max(2 × TimeoutBound, TimeoutBound + %s) = %s with TimeoutBound %s: "+
 			"leave DisownInterval unset, with DisownPasses at least 2, to have it derived, or raise either (§7.4)",
 			gk, o.DisownPasses, o.DisownInterval, span, s.landingMargin(), need, o.TimeoutBound)
 	}
@@ -1245,7 +1253,7 @@ func (s *Shared) validate(o Options) (Options, error) {
 	kinds := map[schema.GroupKind]bool{}
 	for _, pk := range o.Protected {
 		if kinds[pk.GVK.GroupKind()] {
-			return o, fmt.Errorf("credential-use: %s: protected kind %s is listed twice", gk, pk.GVK.GroupKind())
+			return o, saidf("credential-use: %s: protected kind %s is listed twice", gk, pk.GVK.GroupKind())
 		}
 		kinds[pk.GVK.GroupKind()] = true
 		switch pk.Watch {
@@ -1255,12 +1263,12 @@ func (s *Shared) validate(o Options) (Options, error) {
 				return o, err
 			}
 		case PerNamePoll:
-			return o, fmt.Errorf("credential-use: %s: protected kind %s: PerNamePoll isn't supported yet", gk, pk.GVK)
+			return o, saidf("credential-use: %s: protected kind %s: PerNamePoll isn't supported yet", gk, pk.GVK)
 		default:
-			return o, fmt.Errorf("credential-use: %s: protected kind %s: unknown watch mode %d", gk, pk.GVK, pk.Watch)
+			return o, saidf("credential-use: %s: protected kind %s: unknown watch mode %d", gk, pk.GVK, pk.Watch)
 		}
 		if _, err := s.c.Mapper.RESTMapping(pk.GVK.GroupKind(), pk.GVK.Version); err != nil {
-			return o, fmt.Errorf("credential-use: %s: the protected kind %s can't be mapped: %w", gk, pk.GVK, err)
+			return o, instruct(fmt.Sprintf("credential-use: %s: the protected kind %s can't be mapped", gk, pk.GVK), err)
 		}
 	}
 	if o.Logger == nil {
@@ -1277,13 +1285,13 @@ func (s *Shared) validate(o Options) (Options, error) {
 // index name.
 func (s *Shared) validateIndex(gk schema.GroupKind) error {
 	if s.o.IndexNamespace == "" {
-		return fmt.Errorf("credential-use: %s: PerName needs SharedOptions.IndexNamespace (§10.6.1)", gk)
+		return saidf("credential-use: %s: PerName needs SharedOptions.IndexNamespace (§10.6.1)", gk)
 	}
 	if errs := validation.IsDNS1123Label(s.o.IndexNamespace); len(errs) > 0 {
-		return fmt.Errorf("credential-use: %s: SharedOptions.IndexNamespace %q is not a namespace name: %s", gk, s.o.IndexNamespace, strings.Join(errs, "; "))
+		return saidf("credential-use: %s: SharedOptions.IndexNamespace %q is not a namespace name: %s", gk, s.o.IndexNamespace, strings.Join(errs, "; "))
 	}
 	if s.o.IndexMaxLines < 0 || s.o.IndexMaxLines > IndexMaxLinesCeiling {
-		return fmt.Errorf("credential-use: %s: SharedOptions.IndexMaxLines %d is outside 0 to %d, the ceiling (§10.6.4)", gk, s.o.IndexMaxLines, IndexMaxLinesCeiling)
+		return saidf("credential-use: %s: SharedOptions.IndexMaxLines %d is outside 0 to %d, the ceiling (§10.6.4)", gk, s.o.IndexMaxLines, IndexMaxLinesCeiling)
 	}
 	return validIndexName(gk)
 }

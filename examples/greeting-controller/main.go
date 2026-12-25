@@ -29,6 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	"github.com/krateo-platformops/plumbing/env"
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 
 	prv1 "github.com/krateo-platformops/provider-runtime/apis/common/v1"
 	"github.com/krateo-platformops/provider-runtime/pkg/controller"
@@ -168,6 +169,11 @@ func (c *connector) RateLimitKey(_ resource.Managed) (string, error) {
 	return "greeting-store", nil
 }
 
+// errNotAGreeting is an error with fixed words. The runtime shows an error by
+// its Go type unless it is an errortext error: use errortext.New for your own
+// errors, and errortext.With(err, "words") to add words to one, never fmt.Errorf.
+var errNotAGreeting error = errortext.New("managed resource is not a Greeting")
+
 // external satisfies reconciler.ExternalClient against the fake store.
 type external struct {
 	log   logging.Logger
@@ -181,7 +187,7 @@ type external struct {
 func (e *external) Observe(_ context.Context, mg resource.Managed) (reconciler.ExternalObservation, error) {
 	g, ok := mg.(*Greeting)
 	if !ok {
-		return reconciler.ExternalObservation{}, fmt.Errorf("managed resource is not a Greeting")
+		return reconciler.ExternalObservation{}, errNotAGreeting
 	}
 
 	name := meta.GetExternalName(g)

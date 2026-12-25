@@ -353,7 +353,8 @@ func (r *Reconciler) writeMarkerIf(ctx context.Context, log logging.Logger, mana
 	if p.tp == nil || p.marked || p.d.WriteMarker != when || p.d.Marker == "" {
 		return reconcile.Result{}, false
 	}
-	err := r.writeMarker(ctx, managed, p.d.Marker)
+	// the runtime's own request, about the managed resource
+	err := r.own(r.writeMarker(ctx, managed, p.d.Marker), managed, "annotate")
 	switch {
 	case err == nil || kerrors.IsNotFound(err):
 		p.marked = true

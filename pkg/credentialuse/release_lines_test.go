@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -291,7 +292,8 @@ func TestEachSortsFirstIsDecided(t *testing.T) {
 	}
 }
 
-// A failed batch's log line builds the texts of the errors it has, and no other's.
+// A failed batch's log line says the errors it has, and no other's, and no error's
+// own words: an error that isn't known is said by its type.
 func TestALogLineBuildsFewErrors(t *testing.T) {
 	var built atomic.Int32
 	var errs []error
@@ -299,11 +301,15 @@ func TestALogLineBuildsFewErrors(t *testing.T) {
 		errs = append(errs, countedError{&built})
 	}
 	got := errorSample(joined([]error{errors.New("first"), joined(errs)}))
-	if n := built.Load(); n > maxLoggedErrors {
-		t.Errorf("the texts of %d errors were built, want %d at most", n, maxLoggedErrors)
+	// recognising an error reads its text, twice at most, so only the errors that are shown are read, and not all 64
+	if n := built.Load(); n > 2*maxLoggedErrors {
+		t.Errorf("%d texts of errors were built, want %d at most", n, 2*maxLoggedErrors)
 	}
-	if want := "first\ncounted\ncounted\nand 62 more"; got != want {
-		t.Errorf("the line is %q, want %q", got, want)
+	if n := strings.Count(got, "(its text is not shown here)"); n != maxLoggedErrors {
+		t.Errorf("the line %q says %d errors, want %d", got, n, maxLoggedErrors)
+	}
+	if !strings.HasSuffix(got, "\nand 62 more") || strings.Contains(got, "first") || strings.Contains(got, "counted\n") || strings.Contains(got, "counted ") {
+		t.Errorf("the line is %q, want the types of the first errors, no words of theirs, and how many more", got)
 	}
 }
 

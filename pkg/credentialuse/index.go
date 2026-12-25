@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -84,7 +85,7 @@ const (
 // errIndexFull is an add that would take the index past its cap or its
 // size: A2 doesn't run, so a new holder fails closed and an established one
 // is Degraded (§10.6.4).
-var errIndexFull = errors.New("credential-use: the index is full")
+var errIndexFull error = errortext.New("credential-use: the index is full")
 
 // configMapGVR is the ConfigMap resource.
 var configMapGVR = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
@@ -102,7 +103,7 @@ func IndexName(holder schema.GroupKind) string {
 // ConfigMap name.
 func validIndexName(holder schema.GroupKind) error {
 	if errs := validation.IsDNS1123Subdomain(IndexName(holder)); len(errs) > 0 {
-		return fmt.Errorf("credential-use: holder kind %s gives the invalid index name %q: %s", holder, IndexName(holder), strings.Join(errs, "; "))
+		return saidf("credential-use: holder kind %s gives the invalid index name %q: %s", holder, IndexName(holder), strings.Join(errs, "; "))
 	}
 	return nil
 }
@@ -176,7 +177,7 @@ func lineErr(id ID) error {
 		return fmt.Errorf("its name, or its namespace, is longer than %d bytes", maxLineName)
 	}
 	if !readsBack(id) {
-		return errors.New("it would be read as another, or as more than one: correct the reference, as a line break or a blank at its end")
+		return errortext.New("it would be read as another, or as more than one: correct the reference, as a line break or a blank at its end")
 	}
 	return nil
 }
@@ -299,7 +300,7 @@ func (s configMapStore) get(ctx context.Context) (indexVersion, error) {
 
 func (s configMapStore) update(ctx context.Context, cur indexVersion, lines []string, mark kindSet) (indexVersion, error) {
 	if cur.obj == nil {
-		return indexVersion{}, errors.New("credential-use: an index update needs the version it read")
+		return indexVersion{}, errortext.New("credential-use: an index update needs the version it read")
 	}
 	u := cur.obj.DeepCopy()
 	if err := unstructured.SetNestedField(u.Object, encodeIndex(lines), "data", indexDataKey); err != nil {
@@ -612,9 +613,9 @@ func (ix *index) writeErr(what string, err error) error {
 		if ix.onPolicyConfig != nil {
 			ix.onPolicyConfig(err)
 		}
-		return fmt.Errorf("credential-use: %s the index %s: the namespace's admission policy has no parameters: check that its parameter ConfigMap (cu-policy-params) exists: %w", what, ix.ref(), err)
+		return instruct(fmt.Sprintf("credential-use: %s the index %s: the namespace's admission policy has no parameters: check that its parameter ConfigMap (cu-policy-params) exists", what, ix.ref()), err)
 	}
-	return fmt.Errorf("credential-use: %s the index %s: %w", what, ix.ref(), err)
+	return instruct(fmt.Sprintf("credential-use: %s the index %s", what, ix.ref()), err)
 }
 
 // policyName is the index namespace's ValidatingAdmissionPolicy (§10.6.1).
@@ -669,7 +670,7 @@ func (ix *index) merge(ctx context.Context, ids []ID, mark func(cur indexVersion
 			ix.saw(v)
 			if mark(v) != nil {
 				// The marker has the uid it just got: the next attempt sets it.
-				last = errors.New("the index was created, and its marker isn't set")
+				last = errortext.New("the index was created, and its marker isn't set")
 				continue
 			}
 			ix.markLost()
@@ -1819,18 +1820,18 @@ func (t *Tracker) setupIndex(ctx context.Context) error {
 	switch Classify(err) {
 	case ClassNone:
 	case ClassNotFound:
-		return fmt.Errorf("credential-use: index namespace %s not found: install it (installer release) before enabling PerName", ix.namespace)
+		return saidf("credential-use: index namespace %s not found: install it (installer release) before enabling PerName", ix.namespace)
 	default:
-		return fmt.Errorf("credential-use: %s: reading the index namespace %s: %w", t.gk, ix.namespace, err)
+		return instruct(fmt.Sprintf("credential-use: %s: reading the index namespace %s", t.gk, ix.namespace), err)
 	}
 	if err := t.noHoldersIn(ctx, ix.namespace); err != nil {
 		return err
 	}
 	if err := s.canAccessNamed(ctx, configMapGVR, ix.namespace, ix.name, "get", "update", "list", "watch"); err != nil {
-		return fmt.Errorf("credential-use: %s: grant get, update, list and watch on the configmap %s, and create on configmaps in namespace %s (§10.6.7): %w", t.gk, ix.ref(), ix.namespace, err)
+		return instruct(fmt.Sprintf("credential-use: %s: grant get, update, list and watch on the configmap %s, and create on configmaps in namespace %s (§10.6.7)", t.gk, ix.ref(), ix.namespace), err)
 	}
 	if err := s.canAccess(ctx, configMapGVR, ix.namespace, "create"); err != nil {
-		return fmt.Errorf("credential-use: %s: grant create on configmaps in namespace %s, for the index %s (§10.6.7): %w", t.gk, ix.namespace, ix.ref(), err)
+		return instruct(fmt.Sprintf("credential-use: %s: grant create on configmaps in namespace %s, for the index %s (§10.6.7)", t.gk, ix.namespace, ix.ref()), err)
 	}
 	if err := t.pointIndex(ctx); err != nil {
 		return err
@@ -1849,7 +1850,7 @@ func (t *Tracker) setupIndex(ctx context.Context) error {
 		}
 		cur = indexVersion{}
 	default:
-		return fmt.Errorf("credential-use: %s: reading the index %s: %w", t.gk, ix.ref(), err)
+		return instruct(fmt.Sprintf("credential-use: %s: reading the index %s", t.gk, ix.ref()), err)
 	}
 	if !ix.needsRebuild(cur) {
 		return nil
@@ -1871,7 +1872,7 @@ func (t *Tracker) setupIndex(ctx context.Context) error {
 	case err != nil:
 		ix.markLost()
 		t.warn("credential-use: rebuilding the new index failed; the write loops retry it",
-			"kind", t.gk.String(), "index", ix.ref(), "error", err.Error())
+			"kind", t.gk.String(), "index", ix.ref(), "error", publicText(err))
 	}
 	return nil
 }
@@ -1890,10 +1891,10 @@ func (t *Tracker) noHoldersIn(ctx context.Context, namespace string) error {
 	}
 	l, err := t.s.c.Metadata.Resource(t.gvr).Namespace(namespace).List(ctx, metav1.ListOptions{Limit: 1})
 	if err != nil {
-		return fmt.Errorf("credential-use: %s: listing its holders in the index namespace %s: %w", t.gk, namespace, err)
+		return instruct(fmt.Sprintf("credential-use: %s: listing its holders in the index namespace %s", t.gk, namespace), err)
 	}
 	if len(l.Items) > 0 {
-		return fmt.Errorf("credential-use: %s: the index namespace %s holds holders of the kind (%s): it must outlive every holder, so use a namespace no holder lives in, such as krateo-credential-use (§10.6.1)",
+		return saidf("credential-use: %s: the index namespace %s holds holders of the kind (%s): it must outlive every holder, so use a namespace no holder lives in, such as krateo-credential-use (§10.6.1)",
 			t.gk, namespace, l.Items[0].Name)
 	}
 	return nil
@@ -1911,15 +1912,17 @@ func (t *Tracker) pointIndex(ctx context.Context) error {
 	check := func() (*unstructured.Unstructured, bool, error) {
 		crd, err := crds.Get(ctx, t.crdName, metav1.GetOptions{})
 		if err != nil {
-			return nil, false, fmt.Errorf("credential-use: reading the CRD of %s for its index pointer (%s): %w", t.gk, AnnotationIndex, err)
+			return nil, false, instruct(fmt.Sprintf("credential-use: reading the CRD of %s for its index pointer (%s)", t.gk, AnnotationIndex), err)
 		}
 		cur, ok := crd.GetAnnotations()[AnnotationIndex]
 		if !ok {
 			return crd, false, nil
 		}
 		if cur != want {
-			return nil, false, fmt.Errorf("credential-use: CRD %s points at the index %s (%s), but this process's IndexNamespace gives %s: every process of the kind must share one index; "+
-				"to move it, Disown the kind, then re-point the annotation by hand (§10.6.1)", t.crdName, cur, AnnotationIndex, want)
+			// the index the annotation names is its value: it isn't shown
+			return nil, false, said(fmt.Sprintf("credential-use: CRD %s points at another index (%s) than %s, which this process's IndexNamespace gives: every process of the kind must share one index; "+
+				"to move it, Disown the kind, then re-point the annotation by hand (§10.6.1)", t.crdName, AnnotationIndex, want),
+				fmt.Errorf("credential-use: CRD %s points at the index %s (%s), but this process's IndexNamespace gives %s", t.crdName, cur, AnnotationIndex, want))
 		}
 		return crd, true, nil
 	}
@@ -1941,7 +1944,7 @@ func (t *Tracker) pointIndex(ctx context.Context) error {
 			return nil
 		}
 		if Classify(err) != ClassConflict {
-			return fmt.Errorf("credential-use: writing the index pointer of %s on CRD %s: %w", t.gk, t.crdName, err)
+			return instruct(fmt.Sprintf("credential-use: writing the index pointer of %s on CRD %s", t.gk, t.crdName), err)
 		}
 		last = err
 	}
@@ -1950,7 +1953,7 @@ func (t *Tracker) pointIndex(ctx context.Context) error {
 	}
 	sinkMetrics{t}.CRDWriteStarved(kindLabel(t.gk))
 	t.warn("credential-use: writing the index pointer conflicted every time; it will be written at the next start",
-		"crd", t.crdName, "attempts", maxCRDWriteAttempts, "lastConflict", last.Error())
+		"crd", t.crdName, "attempts", maxCRDWriteAttempts, "lastConflict", publicText(last))
 	return nil
 }
 
@@ -2028,7 +2031,7 @@ func (t *Tracker) newTrackerIndex() error {
 	ix.onDenied = func(id ID, err error) {
 		sinkMetrics{t}.IndexReadDenied(kindLabel(t.gk))
 		t.warn("credential-use: an object the index names can't be read (403); its line is kept, and the read isn't retried until RBAC changes: grant get on it (§10.6.5)",
-			"kind", t.gk.String(), "index", ix.ref(), "object", id.String(), "error", err.Error())
+			"kind", t.gk.String(), "index", ix.ref(), "object", id.String(), "error", publicText(err))
 	}
 	ix.onRestoredUnread = func(id ID) {
 		t.warn("credential-use: restored the line of an object this process can't read: someone else dropped it, and it may carry the kind's finalizer (§10.6.3)",
@@ -2058,7 +2061,7 @@ func (t *Tracker) newTrackerIndex() error {
 	}
 	ix.onPolicyConfig = func(err error) {
 		t.warn("credential-use: the index namespace's admission policy has no parameters; check that cu-policy-params exists (§10.6.1)",
-			"kind", t.gk.String(), "index", ix.ref(), "error", err.Error())
+			"kind", t.gk.String(), "index", ix.ref(), "error", publicText(err))
 	}
 	t.idx = ix
 	inf, err := newIndexInformer(t)
@@ -2099,14 +2102,14 @@ func (s *Shared) runIndexes(ctx context.Context) {
 					continue
 				}
 				if err := t.idx.lostTick(ctx, now); err != nil {
-					t.warn("credential-use: rebuilding the index failed; it is retried", "kind", t.gk.String(), "index", t.idx.ref(), "error", err.Error())
+					t.warn("credential-use: rebuilding the index failed; it is retried", "kind", t.gk.String(), "index", t.idx.ref(), "error", publicText(err))
 				}
 				t.idx.lateTick(now, func(id ID, n string) { s.queue.Add(batchKey{t.gk, n}, id) })
 				if err := t.idx.recheckTick(ctx, now); err != nil {
-					t.warn("credential-use: a live check for the index failed; it is retried", "kind", t.gk.String(), "index", t.idx.ref(), "error", err.Error())
+					t.warn("credential-use: a live check for the index failed; it is retried", "kind", t.gk.String(), "index", t.idx.ref(), "error", publicText(err))
 				}
 				if err := t.idx.deferredTick(ctx, now); err != nil {
-					t.warn("credential-use: a prune of the index that was put off failed; it is retried", "kind", t.gk.String(), "index", t.idx.ref(), "error", err.Error())
+					t.warn("credential-use: a prune of the index that was put off failed; it is retried", "kind", t.gk.String(), "index", t.idx.ref(), "error", publicText(err))
 				}
 			}
 		}

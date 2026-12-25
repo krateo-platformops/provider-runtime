@@ -2,11 +2,11 @@ package credentialuse
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 	"time"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -44,7 +44,7 @@ type dynamicContent struct {
 
 func (d dynamicContent) Content(ctx context.Context, gk schema.GroupKind, namespace, name string) (*unstructured.Unstructured, error) {
 	if d.dyn == nil {
-		return nil, errors.New("credential-use: reading content needs Clients.Dynamic")
+		return nil, errortext.New("credential-use: reading content needs Clients.Dynamic")
 	}
 	m, err := d.mapper.RESTMapping(gk)
 	if err != nil {
@@ -70,15 +70,20 @@ func (d dynamicContent) Content(ctx context.Context, gk schema.GroupKind, namesp
 // has. All the pass does is gate what the record names in other namespaces, as
 // every pass does first, and drop what its owner withdrew (§11.3). A later
 // release follows chains.
-var ErrChainsNotSupported = errors.New("credential-use: chains (a Ref with a Next) aren't supported in this release: " +
+//
+// Its words are fixed, so the reconciler's public text of a pass error keeps them
+// (errortext.New).
+var ErrChainsNotSupported error = errortext.New("credential-use: chains (a Ref with a Next) aren't supported in this release: " +
 	"name each object Connect reads as a ref of its own, without a Next; one that can't be named so stays unheld")
 
 var (
 	// errChainTooDeep: a Next named refs below MaxDepth (§9.1).
-	errChainTooDeep = errors.New("credential-use: the chain is deeper than MaxDepth")
+	errChainTooDeep error = errortext.New("credential-use: the chain is deeper than MaxDepth")
+	// errNoKindOrName: a ref the provider named has no kind or no name.
+	errNoKindOrName error = errortext.New("credential-use: a ref has no kind or no name")
 	// errNextNeedsContent: a held ref has a Next, but its kind isn't
 	// Content, so a re-point of it would go unseen (§10.4).
-	errNextNeedsContent = errors.New("credential-use: a ref with a Next must be of a protected kind with Content")
+	errNextNeedsContent error = errortext.New("credential-use: a ref with a Next must be of a protected kind with Content")
 )
 
 // reasonChainsRefused is the reason credentialuse_degraded_total counts a
@@ -101,16 +106,13 @@ func (p *protocol) refuseChains(refs []Ref) error {
 	return nil
 }
 
-// chainRefused is ErrChainsNotSupported for one ref. Its text quotes the ref
-// and cuts it, as an index's error does (quotedLine): a tenant may have named
-// it, and an event's note is of 1,024 bytes at most, or it is lost. The event
-// of a refusal is recorded once, so it would be lost for good; the log line
-// has the ref whole (reportOutcome).
+// chainRefused is ErrChainsNotSupported for one ref. Its text is the words of
+// ErrChainsNotSupported and nothing else: the ref's name is not shown in a
+// condition, event or returned error. The struct keeps the ref for the log
+// line, which has it whole (reportOutcome).
 type chainRefused struct{ id ID }
 
-func (e chainRefused) Error() string {
-	return fmt.Sprintf("%v: ref %s has a Next", ErrChainsNotSupported, quotedLine(e.id))
-}
+func (e chainRefused) Error() string { return ErrChainsNotSupported.Error() }
 
 func (chainRefused) Unwrap() error { return ErrChainsNotSupported }
 

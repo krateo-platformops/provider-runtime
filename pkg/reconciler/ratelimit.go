@@ -145,8 +145,11 @@ func (r *Reconciler) gate(ctx context.Context, log logging.Logger, k rateLimitKe
 		var err error
 		keys, err = k(mg)
 		if err != nil {
+			// gate runs up to three times in a pass: the provider's error is
+			// diagnosed and counted where it is logged, once per object until the
+			// keyer works again, and not at the other calls.
 			if _, seen := r.keyErrors.logged.LoadOrStore(mg.GetUID(), struct{}{}); !seen {
-				log.Error(err, "Cannot determine the rate-limit key; proceeding without per-endpoint gating. This is a provider defect: RateLimitKey must not fail",
+				log.Error(r.entrance(ctx, log, mg, err), "Cannot determine the rate-limit key; proceeding without per-endpoint gating. This is a provider defect: RateLimitKey must not fail",
 					"kind", r.kind, "namespace", mg.GetNamespace(), "name", mg.GetName())
 			}
 			keys = nil

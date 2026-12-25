@@ -14,6 +14,8 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/cache"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
+
 	"github.com/krateo-platformops/provider-runtime/pkg/logging"
 )
 
@@ -484,8 +486,9 @@ func (t *Tracker) Acquire(ctx context.Context, obj metav1.Object) (Acquired, err
 			t.warn("credential-use: a holder lives in the index namespace, so it gets no hold: move it, or the index (§10.6.1)",
 				"holder", obj.GetNamespace()+"/"+obj.GetName(), "kind", t.gk.String(), "index", t.idx.ref())
 		}
-		return failed(fmt.Errorf("credential-use: %s/%s lives in the index namespace %s, where no holder may live (§10.6.1)",
-			obj.GetNamespace(), obj.GetName(), t.idx.namespace), "IndexNamespace")
+		// the holder is the object being reconciled, and the namespace is the index's own: both exist
+		return failed(errortext.NewError(fmt.Sprintf("credential-use: %s/%s lives in the index namespace %s, where no holder may live (§10.6.1)",
+			obj.GetNamespace(), obj.GetName(), t.idx.namespace), nil), "IndexNamespace")
 	}
 	refs, err := t.o.Refs(obj)
 	if err != nil {
@@ -552,15 +555,15 @@ func (t *Tracker) reportOutcome(obj metav1.Object, a Acquired) {
 		return
 	}
 	if ro, ok := obj.(runtime.Object); ok {
-		t.s.events.record(ro, "Warning", EventDegraded, a.Err.Error())
+		t.s.events.record(ro, "Warning", EventDegraded, publicText(a.Err))
 	}
 	if !refused && !t.degradedLogged.first(key) {
 		return
 	}
-	kv := []any{"holder", obj.GetNamespace() + "/" + obj.GetName(), "kind", t.gk.String(), "error", a.Err.Error()}
+	kv := []any{"holder", obj.GetNamespace() + "/" + obj.GetName(), "kind", t.gk.String(), "error", publicText(a.Err)}
 	var chain chainRefused
 	if errors.As(a.Err, &chain) {
-		kv = append(kv, "ref", chain.id.String()) // whole: the error cuts it
+		kv = append(kv, "ref", chain.id.String()) // whole: the error text has no ref
 	}
 	t.warn("credential-use: the acquire failed for an established holder, which proceeds", kv...)
 }
@@ -626,7 +629,7 @@ func (t *Tracker) Forget(obj metav1.Object) bool {
 // consistent list.
 func (t *Tracker) Users(ctx context.Context, p Ref, namespace string) ([]types.NamespacedName, error) {
 	if p.GroupKind.Kind == "" || p.Name == "" {
-		return nil, errors.New("credential-use: Users needs a ref with a kind and a name")
+		return nil, errortext.New("credential-use: Users needs a ref with a kind and a name")
 	}
 	list, err := t.proto.srv.List(ctx, t.gk, namespace)
 	if err != nil {

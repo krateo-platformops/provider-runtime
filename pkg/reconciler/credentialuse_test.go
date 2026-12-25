@@ -26,6 +26,7 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
+	clienttesting "k8s.io/client-go/testing"
 	"k8s.io/client-go/util/workqueue"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
@@ -467,6 +468,17 @@ func TestCredentialUseSourceTimer(t *testing.T) {
 			t.Errorf("run = %v, want nil once ctx ends", err)
 		}
 	})
+	// The manager logs what a runnable returns.
+	t.Run("the loops' own error", func(t *testing.T) {
+		boom := errors.New("MARKER")
+		wr := newSharedWiring(nil)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err := writeLoopsRunnable{wr}.run(ctx, func(context.Context) error { return fmt.Errorf("MARKER: %w", boom) })
+		if !errors.Is(err, boom) || strings.Contains(err.Error(), "MARKER") {
+			t.Errorf("run = %v, want the loops' error, by its public text", err)
+		}
+	})
 }
 
 // §7.5 (the user's decision, 2026-11-23): a pass in a process whose write
@@ -842,7 +854,7 @@ func TestCredentialUseSuffixOnlyOnAConnectFailure(t *testing.T) {
 	if suffix == "" || !strings.Contains(suffix, "1 ref not held (NotConsented since ") {
 		t.Fatalf("unheld list %q gives suffix %q; want one NotConsented ref", got.Annotations[credentialuse.AnnotationUnheld], suffix)
 	}
-	if want := "connect failed: secret team-b/db: forbidden" + suffix; synced.Message != want {
+	if want := errReconcileConnect + ": " + enteredText(p.connectErr) + suffix; synced.Message != want {
 		t.Errorf("Synced message =\n %q\nwant\n %q", synced.Message, want)
 	}
 
@@ -1135,7 +1147,7 @@ func TestCredentialUseSyncedSaysARefusal(t *testing.T) {
 	refs = []credentialuse.Ref{direct, chained}
 	s := pass("refused", 1)
 	if !strings.HasPrefix(s.Message, refusedPrefix+"credential-use: chains") || !strings.HasSuffix(s.Message, " (§9)") ||
-		!strings.Contains(s.Message, `"/ConfigMap/demo/config"`) || strings.Contains(s.Message, "\n") {
+		strings.Contains(s.Message, "/ConfigMap/demo/config") || strings.Contains(s.Message, "\n") {
 		t.Errorf("refused: Synced message %q, want the refusal, on one line", s.Message)
 	}
 	// Its transition time is the stored one: the message is the same.
@@ -1175,16 +1187,17 @@ func TestCredentialUseSyncedSaysARefusal(t *testing.T) {
 	}
 }
 
-// refusalOf is the refusal of an established holder's pass, its first line:
-// errors.Join puts a failed gate's error on the next.
+// refusalOf is the refusal of an established holder's pass: the fixed words of the sentinel, whatever
+// the error says besides and whatever a failed gate adds.
 func TestRefusalOf(t *testing.T) {
 	refused := fmt.Errorf("%w: ref \"/ConfigMap/demo/config\" has a Next", credentialuse.ErrChainsNotSupported)
+	want := credentialuse.ErrChainsNotSupported.Error()
 	for name, tc := range map[string]struct {
 		a    credentialuse.Acquired
 		want string
 	}{
-		"refused":                 {credentialuse.Acquired{Degraded: true, Err: refused}, refused.Error()},
-		"refused, the gate fails": {credentialuse.Acquired{Degraded: true, Err: errors.Join(refused, errors.New("the A1 is down"))}, refused.Error()},
+		"refused":                 {credentialuse.Acquired{Degraded: true, Err: refused}, want},
+		"refused, the gate fails": {credentialuse.Acquired{Degraded: true, Err: errors.Join(refused, errors.New("the A1 is down"))}, want},
 		"new":                     {credentialuse.Acquired{MustNotConnect: true, Err: refused}, ""},
 		"another failure":         {credentialuse.Acquired{Degraded: true, Err: errors.New("boom")}, ""},
 		"no failure":              {credentialuse.Acquired{}, ""},
@@ -1237,8 +1250,8 @@ func TestCredentialUseRefusesAChain(t *testing.T) {
 				t.Errorf("calls = %v, want the status alone: no record, no hold, no Connect", got)
 			}
 			got := w.srv.widget("w")
-			if s := got.GetCondition(prv1.TypeSynced); s.Reason != prv1.ReasonReconcileError || !strings.Contains(s.Message, "/ConfigMap/demo/config") || !strings.Contains(s.Message, "without a Next") {
-				t.Errorf("Synced = %+v, want ReconcileError naming the ref and what to do", s)
+			if s := got.GetCondition(prv1.TypeSynced); s.Reason != prv1.ReasonReconcileError || !strings.Contains(s.Message, "without a Next") {
+				t.Errorf("Synced = %+v, want ReconcileError saying what to do", s)
 			}
 			if s := got.GetCondition(prv1.TypeSynced); strings.Contains(s.Message, refusedPrefix) {
 				t.Errorf("Synced = %+v: a new holder's condition is its error, as before", s)
@@ -1351,7 +1364,7 @@ func TestCredentialUseSuffixOnAnObserveFailure(t *testing.T) {
 		t.Fatal("Reconcile succeeded, want the Observe error")
 	}
 	got := w.srv.widget("w")
-	if want := "observe failed: unauthorized" + unheldSuffix(got); unheldSuffix(got) == "" || got.GetCondition(prv1.TypeSynced).Message != want {
+	if want := errReconcileObserve + ": " + enteredText(p.observeErr) + unheldSuffix(got); unheldSuffix(got) == "" || got.GetCondition(prv1.TypeSynced).Message != want {
 		t.Errorf("Synced message = %q, want %q", got.GetCondition(prv1.TypeSynced).Message, want)
 	}
 }
@@ -1370,6 +1383,38 @@ func TestCredentialUseTrackErrorFailsStart(t *testing.T) {
 		if err := rn.Start(ctx); err == nil || !strings.Contains(err.Error(), "DisownPasses") {
 			t.Errorf("%T.Start = %v, want the Track error", rn, err)
 		}
+	}
+}
+
+// A Track that fails with the server's answer is a setup error that reaches
+// Reconcile's result and the runnables, and they show it as the runtime shows
+// any error: the words that say what failed, the code and reason, and nothing of
+// the server's own words.
+func TestTheSetupErrorHasNoWordOfTheServer(t *testing.T) {
+	const madeUp = "made-up text 7f3a"
+	w := newCUWorld(t, newWidget("w", nil))
+	w.dyn.PrependReactor("get", "customresourcedefinitions", func(clienttesting.Action) (bool, runtime.Object, error) {
+		return true, nil, kerrors.NewForbidden(schema.GroupResource{Group: "apiextensions.k8s.io", Resource: "customresourcedefinitions"}, "widgets", errors.New(madeUp))
+	})
+	m := newCUManager(w)
+	r := w.reconciler(m, &widgetProvider{ops: w.srv.ops}, secretRef("creds"))
+	check := func(where string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Errorf("%s: no error", where)
+			return
+		}
+		got := err.Error()
+		if !strings.Contains(got, "reading the CRD of") || !strings.Contains(got, "403 Forbidden") || strings.Contains(got, madeUp) {
+			t.Errorf("%s: %q; want what failed and \"403 Forbidden\", and none of the server's words", where, got)
+		}
+	}
+	_, err := r.Reconcile(context.Background(), reqFor("w"))
+	check("Reconcile", err)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, rn := range m.runnables() {
+		check(fmt.Sprintf("%T.Start", rn), rn.Start(ctx))
 	}
 }
 
@@ -1709,8 +1754,8 @@ func TestCredentialUseBeforeEstablishErrorAddsNoFinalizer(t *testing.T) {
 	if pmeta.FinalizerExists(got, FinalizerName) {
 		t.Error("the finalizer was added after BeforeEstablish failed")
 	}
-	if s := got.GetCondition(prv1.TypeSynced); s.Reason != prv1.ReasonReconcileError || !strings.Contains(s.Message, "before establishing") {
-		t.Errorf("Synced = %+v, want ReconcileError naming the check", s)
+	if s := got.GetCondition(prv1.TypeSynced); s.Reason != prv1.ReasonReconcileError || !strings.Contains(s.Message, "its text is not shown here") || strings.Contains(s.Message, "the live read fails") {
+		t.Errorf("Synced = %+v, want ReconcileError with the public text of the read's error", s)
 	}
 	if reads != 2 {
 		t.Errorf("%d reads of the Secret, want two: A2's, and the check's", reads)
@@ -1736,5 +1781,48 @@ func TestCredentialUseEstablishedHolderFailsOpen(t *testing.T) {
 	}
 	if s := w.srv.widget("w").GetCondition(prv1.TypeSynced); s.Status != metav1.ConditionTrue {
 		t.Errorf("Synced = %+v, want True: a degraded pass proceeds", s)
+	}
+}
+
+// A ref a person named has its name nowhere the runtime writes: not in Synced, an event, or the error a
+// new holder's pass returns, however many refs there are with a Next.
+func TestARefusedRefIsNamedNowhere(t *testing.T) {
+	const typed = "typed-by-a-person"
+	ref := func(name string) credentialuse.Ref {
+		return credentialuse.Ref{GroupKind: schema.GroupKind{Kind: "ConfigMap"}, Namespace: "demo", Name: name,
+			Next: func(*unstructured.Unstructured) ([]credentialuse.Ref, error) { return nil, nil }}
+	}
+	for name, established := range map[string]bool{"an established holder": true, "a new holder": false} {
+		t.Run(name, func(t *testing.T) {
+			wd := initialized(newWidget("w", nil))
+			if established {
+				wd.Finalizers = []string{FinalizerName}
+			}
+			w := newCUWorld(t, wd, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "creds", Namespace: "demo"}})
+			events, throttled := &eventCapture{}, &eventCapture{}
+			r := w.reconciler(nil, &widgetProvider{ops: w.srv.ops},
+				func(resource.Managed) ([]credentialuse.Ref, error) {
+					return []credentialuse.Ref{ref(typed), ref(typed + "-2"), credentialuse.SecretRef("demo", "creds")}, nil
+				}, WithRecorder(events), WithThrottledRecorder(throttled))
+			startSource(t, r)
+			_, err := r.Reconcile(context.Background(), reqFor("w"))
+			shown := []string{w.srv.widget("w").GetCondition(prv1.TypeSynced).Message}
+			if err != nil {
+				shown = append(shown, err.Error())
+			}
+			shown = append(shown, eventTexts(events)...)
+			shown = append(shown, eventTexts(throttled)...)
+			all := strings.Join(shown, "\n")
+			if strings.Contains(all, typed) {
+				t.Errorf("the ref's name is shown:\n%s", all)
+			}
+			if !strings.Contains(all, credentialuse.ErrChainsNotSupported.Error()) {
+				t.Errorf("the fixed words of the refusal are not shown:\n%s", all)
+			}
+			// with several refs refused the message is there once
+			if n := strings.Count(shown[0], credentialuse.ErrChainsNotSupported.Error()); n > 1 {
+				t.Errorf("the refusal is in Synced %d times: %q", n, shown[0])
+			}
+		})
 	}
 }

@@ -3,15 +3,16 @@ package credentialuse
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 // A holder kind whose CRD is gone while its tracker runs (§6.4, "The holder
@@ -46,7 +47,7 @@ func (t *Tracker) noHolders(ctx context.Context, listErr error) error {
 	m, err := t.s.c.Mapper.RESTMapping(t.gk)
 	switch {
 	case err == nil && m.Resource.GroupResource() != t.gvr.GroupResource():
-		return fmt.Errorf("%w (it is tracked as %s, and is %s now: restart the process)", listErr, t.gvr.GroupResource(), m.Resource.GroupResource())
+		return noted(listErr, fmt.Sprintf("it is tracked as %s, and is %s now: restart the process", t.gvr.GroupResource(), m.Resource.GroupResource()))
 	case err != nil && !meta.IsNoMatchError(err):
 		return listErr
 	}
@@ -56,8 +57,8 @@ func (t *Tracker) noHolders(ctx context.Context, listErr error) error {
 		// As just after the CRD is created; for good, the kind is served no
 		// more as Track mapped it. A new process maps a new scope anew, but
 		// Track refuses a declared version that isn't served (§6.2, §7.3).
-		return fmt.Errorf("%w (the CRD %s is there, so its holds stay; if this lasts, it no longer serves %s as this process maps it: after it was created again with another scope, restart the process; if it no longer serves that version, restart it with a declared version that is served)",
-			listErr, t.crdName, t.gvr)
+		return noted(listErr, fmt.Sprintf("the CRD %s is there, so its holds stay; if this lasts, it no longer serves %s as this process maps it: after it was created again with another scope, restart the process; if it no longer serves that version, restart it with a declared version that is served",
+			t.crdName, t.gvr))
 	case !crdNotFound(err, t.crdName):
 		return unread(listErr, "whether its CRD is gone, and its holders with it", "get on the CRD "+t.crdName, err)
 	}
@@ -69,9 +70,9 @@ func (t *Tracker) noHolders(ctx context.Context, listErr error) error {
 	case plural == t.gvr.Resource:
 		// As just after the CRD went: no restart is needed, or would help,
 		// since Track needs the CRD.
-		return fmt.Errorf("%w (the CRD %s is gone, but discovery still shows %s in %s, so its holds stay until it doesn't)", listErr, t.crdName, resource, gv)
+		return noted(listErr, fmt.Sprintf("the CRD %s is gone, but discovery still shows %s in %s, so its holds stay until it doesn't", t.crdName, resourceWords(resource), gv))
 	case resource != "":
-		return fmt.Errorf("%w (the CRD %s is gone, but %s in %s serves the kind now, so its holds stay: restart the process)", listErr, t.crdName, resource, gv)
+		return noted(listErr, fmt.Sprintf("the CRD %s is gone, but %s in %s serves the kind now, so its holds stay: restart the process", t.crdName, resourceWords(resource), gv))
 	}
 	return nil
 }
@@ -80,9 +81,34 @@ func (t *Tracker) noHolders(ctx context.Context, listErr error) error {
 // the API server refused, what to grant.
 func unread(listErr error, what, grant string, err error) error {
 	if apierrors.IsForbidden(err) {
-		return fmt.Errorf("%w (%s, can't be read, so its holds stay: grant %s: %w)", listErr, what, grant, err)
+		return said(publicText(listErr)+" ("+what+", can't be read, so its holds stay: grant "+grant+": "+publicText(err)+")",
+			fmt.Errorf("%w (%s, can't be read, so its holds stay: grant %s: %w)", listErr, what, grant, err))
 	}
-	return fmt.Errorf("%w (%s, can't be read, so its holds stay: %w)", listErr, what, err)
+	return said(publicText(listErr)+" ("+what+", can't be read, so its holds stay: "+publicText(err)+")",
+		fmt.Errorf("%w (%s, can't be read, so its holds stay: %w)", listErr, what, err))
+}
+
+// noted is listErr with words after it that say what holds stay and what to do:
+// fixed words, names this process chose, a group-version that servedElsewhere
+// checked, and a resource as resourceWords says it.
+func noted(listErr error, words string) error {
+	return said(publicText(listErr)+" ("+words+")", fmt.Errorf("%w (%s)", listErr, words))
+}
+
+// resourceWords is resource, a name out of a discovery document, or "another
+// resource" when it isn't formed as the name of a resource or a subresource:
+// an aggregated API server writes its own document, and nobody checked it.
+func resourceWords(resource string) string {
+	parts := strings.Split(resource, "/")
+	if len(parts) > 2 {
+		return "another resource"
+	}
+	for _, p := range parts {
+		if len(validation.IsDNS1123Label(p)) != 0 {
+			return "another resource"
+		}
+	}
+	return resource
 }
 
 // discoveryTimeout bounds the reads of servedElsewhere together: an aggregated
@@ -102,7 +128,7 @@ const discoveryTimeout = 10 * time.Second
 // later to a group waits for its APIService in both.
 func (t *Tracker) servedElsewhere(ctx context.Context) (resource, groupVersion string, err error) {
 	if t.s.c.Discovery == nil {
-		return "", "", errors.New("Clients.Discovery isn't set")
+		return "", "", errortext.New("Clients.Discovery isn't set")
 	}
 	ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
 	defer cancel()
@@ -115,15 +141,23 @@ func (t *Tracker) servedElsewhere(ctx context.Context) (resource, groupVersion s
 		return "", "", err
 	}
 	if group.Kind != "APIGroup" || group.Name != t.gk.Group || len(group.Versions) == 0 {
-		return "", "", fmt.Errorf("/apis/%s isn't the group's discovery: a %q named %q with %d versions", t.gk.Group, group.Kind, group.Name, len(group.Versions))
+		// what the document has instead is whatever that server wrote: it isn't shown; errors.Is and errors.As still find it
+		return "", "", said(fmt.Sprintf("/apis/%s isn't the group's discovery", t.gk.Group),
+			fmt.Errorf("/apis/%s isn't the group's discovery: a %q named %q with %d versions", t.gk.Group, group.Kind, group.Name, len(group.Versions)))
 	}
 	for _, v := range group.Versions {
+		// The version goes into the next request's path and into texts.
+		if len(validation.IsDNS1035Label(v.Version)) != 0 || v.GroupVersion != t.gk.Group+"/"+v.Version {
+			return "", "", said(fmt.Sprintf("/apis/%s isn't the group's discovery", t.gk.Group),
+				fmt.Errorf("/apis/%s isn't the group's discovery: it has the version %q, as %q", t.gk.Group, v.Version, v.GroupVersion))
+		}
 		var list metav1.APIResourceList
 		if err := t.discover(ctx, &list, t.gk.Group, v.Version); err != nil {
 			return "", "", err
 		}
 		if list.Kind != "APIResourceList" || list.GroupVersion != v.GroupVersion {
-			return "", "", fmt.Errorf("/apis/%s isn't the version's discovery: a %q of %q", v.GroupVersion, list.Kind, list.GroupVersion)
+			return "", "", said(fmt.Sprintf("/apis/%s isn't the version's discovery", v.GroupVersion),
+				fmt.Errorf("/apis/%s isn't the version's discovery: a %q of %q", v.GroupVersion, list.Kind, list.GroupVersion))
 		}
 		for _, r := range list.APIResources {
 			if r.Group != "" && r.Group != t.gk.Group {
@@ -177,7 +211,7 @@ func (t *Tracker) crdReturned() {
 // with the holders gone, so are their records, and there is nothing to rebuild
 // from. It writes nothing, and creates no index that is gone: the CRD's
 // return rebuilds it (crdReturned).
-var errKindGone = errors.New("credential-use: the holder kind is gone, and its records with it: nothing to rebuild the index from")
+var errKindGone error = errortext.New("credential-use: the holder kind is gone, and its records with it: nothing to rebuild the index from")
 
 // crdAbsent reports whether t's CRD is absent from its informer, which has
 // synced: the kind's lists and watches fail then, so the holder cache shows

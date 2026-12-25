@@ -115,9 +115,112 @@ func ServiceNameAttr(serviceName string) []slog.Attr {
 // record's trace context from it. So log through a Logger bound with WithContext (NewSlogLogger
 // over this handler) for the records to correlate with the trace.
 func NewOTelHandler(level slog.Leveler, w io.Writer, serviceName string) slog.Handler {
-	jsonH := NewOTelJSONHandler(level, w, ServiceNameAttr(serviceName)...)
 	bridge := otelslog.NewHandler(serviceName, otelslog.WithLoggerProvider(otel.GetLoggerProvider()))
-	return &teeHandler{handlers: []slog.Handler{jsonH, bridge}}
+	return newOTelTee(level, w, serviceName, bridge)
+}
+
+// fullTextField is the field of the full text of an error (errortext.FullTextField, which a test
+// compares it with): kept here so that this package does not import the Kubernetes API types.
+const fullTextField = "error_full"
+
+// newOTelTee is NewOTelHandler over a given bridge: the OTel-model JSON stream, and the bridge behind a
+// handler that drops the field of the full text of an error (fullTextField), so that it is
+// written to the program's own log stream and never exported over OTLP.
+func newOTelTee(level slog.Leveler, w io.Writer, serviceName string, bridge slog.Handler) slog.Handler {
+	jsonH := NewOTelJSONHandler(level, w, ServiceNameAttr(serviceName)...)
+	return &teeHandler{handlers: []slog.Handler{jsonH, &dropFieldHandler{Handler: bridge, name: fullTextField}}}
+}
+
+// dropFieldHandler passes every record to its handler without the attribute called name: at the top
+// level, in WithAttrs, inside groups (a group value, or after WithGroup) at any depth. Everything else
+// (the order of the attributes, the level, the time, the message, the program counter) is as it was, and
+// so is the context, which carries the trace ids. A record that has neither the field nor a value that
+// resolves (slog.LogValuer) is passed on as it is, without a copy, because this runs for every line.
+// A LogValuer is resolved once, here, and the resolved value is passed on, so that the handler behind
+// does not resolve it again; the record is rebuilt then.
+type dropFieldHandler struct {
+	slog.Handler
+	name string
+}
+
+// touches reports an attribute that this handler would change: the field itself, a value to resolve, or a
+// group that holds either.
+func (d *dropFieldHandler) touches(a slog.Attr) bool {
+	if a.Key == d.name {
+		return true
+	}
+	switch a.Value.Kind() {
+	case slog.KindLogValuer:
+		return true
+	case slog.KindGroup:
+		for _, c := range a.Value.Group() {
+			if d.touches(c) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// clean is a without the field, with its values resolved; keep is false for the field itself.
+func (d *dropFieldHandler) clean(a slog.Attr) (out slog.Attr, keep bool) {
+	if a.Key == d.name {
+		return a, false
+	}
+	v := a.Value.Resolve()
+	if v.Kind() == slog.KindGroup {
+		var kept []slog.Attr
+		for _, c := range v.Group() {
+			if cc, ok := d.clean(c); ok {
+				kept = append(kept, cc)
+			}
+		}
+		return slog.Attr{Key: a.Key, Value: slog.GroupValue(kept...)}, true
+	}
+	return slog.Attr{Key: a.Key, Value: v}, true
+}
+
+func (d *dropFieldHandler) Handle(ctx context.Context, rec slog.Record) error {
+	touched := false
+	rec.Attrs(func(a slog.Attr) bool {
+		touched = d.touches(a)
+		return !touched
+	})
+	if !touched {
+		return d.Handler.Handle(ctx, rec)
+	}
+	out := slog.NewRecord(rec.Time, rec.Level, rec.Message, rec.PC)
+	rec.Attrs(func(a slog.Attr) bool {
+		if c, ok := d.clean(a); ok {
+			out.AddAttrs(c)
+		}
+		return true
+	})
+	return d.Handler.Handle(ctx, out)
+}
+
+func (d *dropFieldHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	touched := false
+	for _, a := range attrs {
+		if d.touches(a) {
+			touched = true
+			break
+		}
+	}
+	if touched {
+		kept := make([]slog.Attr, 0, len(attrs))
+		for _, a := range attrs {
+			if c, ok := d.clean(a); ok {
+				kept = append(kept, c)
+			}
+		}
+		attrs = kept
+	}
+	return &dropFieldHandler{Handler: d.Handler.WithAttrs(attrs), name: d.name}
+}
+
+func (d *dropFieldHandler) WithGroup(name string) slog.Handler {
+	return &dropFieldHandler{Handler: d.Handler.WithGroup(name), name: d.name}
 }
 
 // teeHandler fans a record out to every sub-handler (JSON stream + OTLP bridge).

@@ -200,7 +200,7 @@ func (n *perNames) forbiddenOnce(id ID, w *nameWatch, err error) {
 	n.mu.Unlock()
 	if first {
 		n.t.warn("credential-use: the watch of a protected object the index names is forbidden: grant list and watch on it by name (resourceNames, §13)",
-			"kind", n.t.gk.String(), "object", id.String(), "error", err.Error())
+			"kind", n.t.gk.String(), "object", id.String(), "error", publicText(err))
 	}
 }
 

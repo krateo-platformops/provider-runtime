@@ -3,6 +3,8 @@ package resource
 import (
 	"context"
 
+	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
+
 	"github.com/krateo-platformops/provider-runtime/pkg/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -20,10 +22,8 @@ type ManagedKind schema.GroupVersionKind
 // IsMissingReference returns true if an error indicates that a managed
 // resource is missing a required reference..
 func IsMissingReference(err error) bool {
-	_, ok := err.(interface { //nolint: errorlint // Skip errorlint for interface type
-		MissingReference() bool
-	})
-	return ok
+	var m interface{ MissingReference() bool }
+	return errors.As(err, &m)
 }
 
 // MustCreateObject returns a new Object of the supplied kind. It panics if the
@@ -66,39 +66,49 @@ func IgnoreNotFound(err error) error {
 	return Ignore(kerrors.IsNotFound, err)
 }
 
-// IsAPIError returns true if the given error's type is of Kubernetes API error.
+// IsAPIError returns true if the given error is, or wraps (through Unwrap), a
+// Kubernetes API error. An error that the runtime made public (errortext) is
+// one when its original was.
 func IsAPIError(err error) bool {
-	_, ok := err.(kerrors.APIStatus) //nolint: errorlint // we assert against the kerrors.APIStatus Interface which does not implement the error interface
-	return ok
+	var st kerrors.APIStatus
+	return errors.As(err, &st)
 }
 
 // IsAPIErrorWrapped returns true if err is a K8s API error, or recursively wraps a K8s API error
 func IsAPIErrorWrapped(err error) bool {
-	return IsAPIError(errors.Cause(err))
+	return IsAPIError(err) || IsAPIError(errors.Cause(err))
 }
 
+// GetConfigMapValue reads one key of the referenced ConfigMap. Its errors have
+// their public text: the request was about the referenced object, so the text
+// names its kind, namespace and name and the server's answer by its code and
+// reason.
 func GetConfigMapValue(ctx context.Context, kube client.Client, ref *commonv1.ConfigMapKeySelector) (string, error) {
 	if ref == nil {
-		return "", errors.New("no configmap referenced")
+		return "", errortext.New("no configmap referenced")
 	}
 
 	cm := &corev1.ConfigMap{}
 	err := kube.Get(ctx, types.NamespacedName{Namespace: ref.Namespace, Name: ref.Name}, cm)
 	if err != nil {
-		return "", errors.Wrapf(err, "cannot get %s configmap", ref.Name)
+		return "", errortext.With(errortext.Wrap(err, errortext.Object{Kind: "ConfigMap", Namespace: ref.Namespace, Name: ref.Name}, "get"),
+			"cannot get the referenced configmap")
 	}
 
 	return string(cm.Data[ref.Key]), nil
 }
 
+// GetSecret reads one key of the referenced Secret. Its errors have their
+// public text, as GetConfigMapValue's have.
 func GetSecret(ctx context.Context, k client.Client, ref *commonv1.SecretKeySelector) (string, error) {
 	if ref == nil {
-		return "", errors.New("no credentials secret referenced")
+		return "", errortext.New("no credentials secret referenced")
 	}
 
 	s := &corev1.Secret{}
 	if err := k.Get(ctx, types.NamespacedName{Namespace: ref.Namespace, Name: ref.Name}, s); err != nil {
-		return "", errors.Wrapf(err, "cannot get %s secret", ref.Name)
+		return "", errortext.With(errortext.Wrap(err, errortext.Object{Kind: "Secret", Namespace: ref.Namespace, Name: ref.Name}, "get"),
+			"cannot get the referenced secret")
 	}
 
 	return string(s.Data[ref.Key]), nil
