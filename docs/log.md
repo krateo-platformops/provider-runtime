@@ -12,6 +12,12 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-25 — usage guide: the fake client's resourceVersion (no release)
+- controller-runtime's fake client raises `resourceVersion` on an `Update` that
+  changes nothing, client-go's object tracker never sets it, and a real API
+  server keeps it. The guide says how to test for "nothing written" and "nothing
+  changed" instead ([usage](./usage.md#testing-with-controller-runtimes-fake-client)).
+
 ## 2026-12-25 — v1.37.0: error messages are shorter and uniform
 - **Error messages are shorter and uniform: for people who read conditions,
   events and logs.** Every error from the provider's code, and every request of
