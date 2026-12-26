@@ -686,11 +686,22 @@ o := controller.Options{
 
 // after
 o := controller.Options{
-    GlobalRateLimiter:     ratelimiter.NewGlobal(*maxReconcileRate),
+    GlobalRateLimiter:     ratelimiter.NewGlobal(30), // a number or a flag of its own, see below
     MinErrorRetryInterval: *minErrorRetry,
     MaxErrorRetryInterval: *maxErrorRetry,
 }
 ```
+
+**Choosing `n`.** Every pass that goes through `ratelimiter.New` takes a token:
+the pass for a change or a deletion, the repeats the runtime asks for, and the
+poll of an object nothing happened to. So `n` must be clearly larger than the
+number of objects that share the limiter, of all kinds, divided by the poll
+interval in seconds. 600 objects polled every minute need 10 a second for the
+polls alone: with `n` at 10 or below the bucket stays empty, and every pass is
+late, deletions included. Add what the changes need, each of which can take
+several passes, and leave room. A provider's flag for the number of workers
+(`MaxConcurrentReconciles`, often 1 to 3) is not this number. The `1` of
+`DefaultOptions()` is used up by 60 objects polled every minute.
 
 What to know before choosing values:
 
