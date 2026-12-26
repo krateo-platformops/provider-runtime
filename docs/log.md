@@ -12,6 +12,14 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-26 — usage guide: numbers and own error types in error messages (no release)
+- The guide says which numbers go into the text and which into a log field, and
+  how an error type of your own gets a public text: `Unwrap` returns a sentinel
+  made with `errortext.New`
+  ([usage](./usage.md#the-public-text-of-an-error)). Examples in `pkg/resource`
+  run these.
+- Nothing in the code changed.
+
 ## 2026-12-26 — v1.38.0: the wait after an error is an option
 - `controller.Options.MinErrorRetryInterval` and `MaxErrorRetryInterval` set
   the wait of each controller's queue; unset, it is 1s to 60s as before.

@@ -176,6 +176,19 @@ about a Secret: a name or a list of names has no kind. Pass only names of
 objects the program itself asked for or found, never a name read from an
 object's contents.
 
+**Numbers that vary.** A page or a count that is part of the fault goes in as
+an argument:
+
+```go
+errortext.Withf(err, "reading page {} of the list", errortext.Of(page))
+```
+
+`Of` takes exactly the types above, so convert a named or unsigned integer type
+first. Keep a value that differs from one pass to the next (an attempt, an
+elapsed time) out of the text: the text is part of the condition, so each new
+value is a status write. Put it in a field of your own log line
+(`log.Info("cannot list", "attempt", n)`).
+
 **The object and the step of a request.** Put them inside and your words
 outside:
 
@@ -194,6 +207,33 @@ is shown by its own type (or by a fixed sentence, if it is itself a failure the
 package knows, such as a network timeout), and `errors.Is` doesn't find what it
 holds. An API status and a list of errors with an `Errors()` method are read
 without one.
+
+**An error type of your own, with a public text.** Keep its fields, and let
+`Unwrap` return a sentinel made with `errortext.New`:
+
+```go
+var errListPage = errortext.New("cannot list the widgets")
+
+type pageError struct {
+	page  int
+	cause error // for your own code; Unwrap does not return it
+}
+
+func (e *pageError) Error() string { return errListPage.Error() }
+func (e *pageError) Unwrap() error { return errListPage }
+```
+
+The text is the sentinel's, and `errors.As` still finds `*pageError` and its
+fields. You choose what `errors.Is` and the predicates see by choosing what
+`Unwrap` returns: here `IsNotFound` and `IsConflict` are false whatever the
+cause is, for the runtime too, so it does not requeue this as a conflict. Don't
+return the cause from `Unwrap`: the text would then be made from the cause, not
+from your sentence. Pin the choice with a test, and a control that shows the
+same check can be true.
+
+Embedding `*errortext.Error` in the struct instead does not work: the embedded
+field is named `Error` and hides the method `Error`, so the struct is not an
+`error`.
 
 The examples are run by
 [errortext_example_test.go](../pkg/resource/errortext_example_test.go).
