@@ -12,6 +12,14 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-26 — usage guide: naming objects in error messages (no release)
+- plumbing v1.150.0 -> v1.153.0: `errortext` has `Newf`, `Withf` and the
+  method `Withf` on a sentinel, with arguments made by `Of`.
+- The guide says how to use them, how to order `Wrap` and `With`, what becomes
+  of a step name and of an error type without `Unwrap`
+  ([usage](./usage.md#the-public-text-of-an-error)). Examples in `pkg/resource`
+  run these.
+
 ## 2026-12-26 — usage guide: declare a provider's own errors before v1.37.0 (no release)
 - **The guide was misleading.** It said to avoid `errors.New` "with a text that
   has values in it". An `errors.New` with a fixed text is shown as its type too.

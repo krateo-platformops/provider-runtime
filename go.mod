@@ -7,7 +7,7 @@ toolchain go1.26.12
 require (
 	github.com/go-logr/logr v1.4.4
 	github.com/google/go-cmp v0.7.0
-	github.com/krateo-platformops/plumbing v1.150.0
+	github.com/krateo-platformops/plumbing v1.153.0
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.0
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.47.0
