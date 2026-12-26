@@ -17,6 +17,14 @@ func NewGlobal(rps int) *workqueue.TypedBucketRateLimiter[any] {
 	return &workqueue.TypedBucketRateLimiter[any]{Limiter: rate.NewLimiter(rate.Limit(rps), rps*10)}
 }
 
+// NewGlobalExponential returns a per-item exponential backoff limiter that
+// counts every time it is asked about an item and forgets the item only after
+// 2 * maxDelay without one. Behind New or as controller.Options.GlobalRateLimiter,
+// which ask on every pass, that means every pass counts, successful ones too: an
+// object that changes often waits longer and longer, up to maxDelay, before its
+// next pass, its deletion included, although nothing failed. It doesn't suit
+// GlobalRateLimiter: use NewGlobal there, and set the wait after an error with
+// controller.Options.MinErrorRetryInterval and MaxErrorRetryInterval.
 func NewGlobalExponential(baseDelay time.Duration, maxDelay time.Duration) workqueue.TypedRateLimiter[any] {
 	return internal_workqueue.NewExponentialTimedFailureRateLimiter[any](baseDelay, maxDelay)
 }

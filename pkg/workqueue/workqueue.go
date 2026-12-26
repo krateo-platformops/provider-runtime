@@ -23,6 +23,12 @@ type TypedItemExponentialTimedFailureRateLimiter[T comparable] struct {
 	maxDelay  time.Duration
 }
 
+// NewExponentialTimedFailureRateLimiter returns a per-item exponential backoff
+// limiter. Every call of When counts, whether the pass behind it failed or not,
+// and Forget drops an item only once 2 * maxDelay have passed since its last
+// call. It doesn't suit a place that asks on every pass, such as
+// controller.Options.GlobalRateLimiter: objects would wait up to maxDelay
+// although nothing failed.
 func NewExponentialTimedFailureRateLimiter[T comparable](baseDelay time.Duration, maxDelay time.Duration) workqueue.TypedRateLimiter[T] {
 	return &TypedItemExponentialTimedFailureRateLimiter[T]{
 		failures:  map[T]FailureRequest{},
