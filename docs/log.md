@@ -12,7 +12,7 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
-## v1.38.0 — the wait after an error is an option
+## 2026-12-26 — v1.38.0: the wait after an error is an option
 - `controller.Options.MinErrorRetryInterval` and `MaxErrorRetryInterval` set
   the wait of each controller's queue; unset, it is 1s to 60s as before.
 - **Check your `GlobalRateLimiter`.** It is asked on every pass.
