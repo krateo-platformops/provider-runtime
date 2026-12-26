@@ -1039,6 +1039,20 @@ fixes this makes them fail with a message that the wrapper may no longer be
 needed. A real API server is not affected as far as the code shows (read, not
 measured).
 
+**The fake bumps resourceVersion on an update that changes nothing.** So with
+its default tracker a changed `resourceVersion` is no proof of a change, and
+with client-go's tracker an unchanged one is no proof that nothing was written
+(read in the code, not measured):
+
+| Where | An `Update` that changes nothing |
+|---|---|
+| controller-runtime's fake client v0.25.2, default tracker | raises `resourceVersion` every time |
+| client-go's object tracker v0.37.2 | never sets the object's `resourceVersion` |
+| a real API server (v0.37.2) | skips the write when the encoded object is the same, and keeps `resourceVersion` |
+
+To test that nothing is written, count the calls with `interceptor.Funcs`. To
+test that nothing changed in the store, use envtest.
+
 ## Developing this library
 
 ```sh
