@@ -33,6 +33,9 @@ func Example_namingObjects() {
 	// A missing or empty argument is "?".
 	fmt.Println(errortext.Newf("{} of {}", errortext.Of(types.NamespacedName{})))
 
+	// A number is an argument too.
+	fmt.Println(errortext.Withf(err, "reading page {} of the list", errortext.Of(3)))
+
 	// Output:
 	// waiting for Widget default/a
 	// reading Widget default/a on the target: 403 Forbidden, widgets
@@ -40,6 +43,7 @@ func Example_namingObjects() {
 	// the object belongs to somebody else: reading Widget default/a: 403 Forbidden, widgets
 	// true true
 	// ? of ?
+	// reading page 3 of the list: 403 Forbidden, widgets
 }
 
 // The object and the step go inside, your words outside.
@@ -75,4 +79,39 @@ func Example_withoutUnwrap() {
 	// Output:
 	// cannot reach the vendor API: resource_test.hiddenCause (its text is not shown here)
 	// false
+}
+
+var errListPage = errortext.New("cannot list the widgets")
+
+type pageError struct {
+	page  int
+	cause error // for the provider's own code; Unwrap does not return it
+}
+
+func (e *pageError) Error() string { return errListPage.Error() }
+func (e *pageError) Unwrap() error { return errListPage }
+
+// An error type of your own, with a public text (docs/usage.md).
+func Example_ownErrorType() {
+	cause := kerrors.NewNotFound(schema.GroupResource{Resource: "widgets"}, "a")
+	// What the runtime does with an error of the provider's.
+	err := errortext.Wrap(&pageError{page: 3, cause: cause}, errortext.Object{}, "")
+
+	fmt.Println(err)
+	var own *pageError
+	found := errors.As(err, &own)
+	fmt.Println(found, own.page)
+	fmt.Println(errors.Is(err, errListPage), errors.Is(err, cause))
+
+	// The cause is a 404, and the error does not say so. The control: the same
+	// check on the cause, wrapped the same way, is true.
+	fmt.Println(kerrors.IsNotFound(err))
+	fmt.Println(kerrors.IsNotFound(errortext.Wrap(cause, errortext.Object{}, "")))
+
+	// Output:
+	// cannot list the widgets
+	// true 3
+	// true false
+	// false
+	// true
 }
