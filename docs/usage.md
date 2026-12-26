@@ -144,8 +144,59 @@ return errortext.With(err, "cannot reach the vendor API")
 Use these instead of `fmt.Errorf` and `errors.New`. An `errors.New` is shown as
 its type also when its text is fixed: the runtime can't tell a fixed sentence
 from one with values in it. `fmt.Errorf("get %s: %w", name, err)` is shown as
-the type of `err` alone. A value you want kept belongs in a log line of your
-own.
+the type of `err` alone. To name an object in your words, see below; other
+values you want kept belong in fields of a log line of your own.
+
+**Naming objects.** `errortext` (plumbing v1.153.0 or later) has words with a
+place, `{}`, for each argument:
+
+```go
+widget := errortext.Object{Kind: "Widget", Namespace: "default", Name: "a"}
+
+// Words of your own, with no error underneath:
+errortext.Newf("waiting for {}", errortext.Of(widget))
+// waiting for Widget default/a
+
+// The same over an error; the error's text comes last:
+errortext.Withf(err, "reading {} on the target", errortext.Of(widget))
+// reading Widget default/a on the target: 403 Forbidden, widgets
+
+// One case of a sentinel made with errortext.New (errNotOurs): errors.Is
+// finds the sentinel and err. With a nil err it is still an error.
+errNotOurs.Withf(err, "reading {}", errortext.Of(widget))
+// the object belongs to somebody else: reading Widget default/a: 403 Forbidden, widgets
+```
+
+`Of` takes only an `errortext.Object` or `errortext.File`, a
+`types.NamespacedName` or a slice of them, a `schema.GroupKind`,
+`GroupVersionKind`, `GroupResource` or `GroupVersionResource`, an `int`,
+`int32`, `int64` or `time.Duration`. A missing or empty argument is shown as
+`?`. Name a Secret with an `Object`, so that the error remembers that it is
+about a Secret: a name or a list of names has no kind. Pass only names of
+objects the program itself asked for or found, never a name read from an
+object's contents.
+
+**The object and the step of a request.** Put them inside and your words
+outside:
+
+```go
+errortext.With(errortext.Wrap(err, widget, "get"), "cannot read the widget")
+// cannot read the widget: get Widget default/a failed: 403 Forbidden
+```
+
+An error that already has a public text keeps it, so `Wrap` around `With` adds
+neither the kind, the name nor the step. In a step name, letters, digits and
+`- . _ : /` stay and other characters become `?`; spaces at the ends are cut,
+an empty step is left out, and at most 253 bytes are kept.
+
+`Wrap` and `With` can't read below an error type that has no `Unwrap` method: it
+is shown by its own type (or by a fixed sentence, if it is itself a failure the
+package knows, such as a network timeout), and `errors.Is` doesn't find what it
+holds. An API status and a list of errors with an `Errors()` method are read
+without one.
+
+The examples are run by
+[errortext_example_test.go](../pkg/resource/errortext_example_test.go).
 
 **Before you move a provider to v1.37.0 or later**, declare its own sentences.
 A provider that isn't changed compiles and runs, but where its conditions named
