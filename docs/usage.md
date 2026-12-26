@@ -490,7 +490,8 @@ For Krateo, that's core-provider#310.
 - **Rate limiting** — `ratelimiter.NewController()` for per-controller
   defaults, `ratelimiter.LimitRESTConfig(cfg, rps)` to bound client-side QPS,
   `workqueue.NewExponentialTimedFailureRateLimiter` for time-expiring
-  per-item backoff.
+  per-item backoff (it counts every time it is asked, so don't use it as
+  `GlobalRateLimiter`; see [below](#the-wait-after-an-error-and-the-total-rate)).
 - **Rate-limit governor** (off by default) — slows reconciles down by itself
   when an external API signals a rate limit, per endpoint key, or when the
   controller's container is CPU-saturated. It replaces hand-tuning
@@ -655,6 +656,64 @@ For Krateo, that's core-provider#310.
   you restrict the namespace and not the name. An object of a cluster-scoped kind
   is named without a namespace: a `credentialuse` ref that fills one in names no
   object, and is Missing.
+
+## The wait after an error and the total rate
+
+Two different limits, set in two places.
+
+**The wait before an object is tried again** (since v1.38.0) is each
+controller's queue: `MinErrorRetryInterval` to `MaxErrorRetryInterval`, 1s to
+60s when unset, doubling per object and starting over after a pass that ends
+with no requeue or a timed one. `ForControllerRuntime()` applies them.
+
+**The total rate** is `GlobalRateLimiter`, which `ratelimiter.New` asks before
+every pass of every object, successful or not. Use `ratelimiter.NewGlobal(n)`:
+a token bucket of `n` passes a second with a burst of `10 × n`.
+
+Do not put `ratelimiter.NewGlobalExponential` (or
+`workqueue.NewExponentialTimedFailureRateLimiter`) there to get an error wait.
+It counts every pass per object, so an object that changes often waits up to
+the maximum before its next step, its deletion included, although nothing
+failed.
+
+Moving over, with the flags a provider already has:
+
+```go
+// before
+o := controller.Options{
+    GlobalRateLimiter: ratelimiter.NewGlobalExponential(*minErrorRetry, *maxErrorRetry),
+}
+
+// after
+o := controller.Options{
+    GlobalRateLimiter:     ratelimiter.NewGlobal(30), // a number or a flag of its own, see below
+    MinErrorRetryInterval: *minErrorRetry,
+    MaxErrorRetryInterval: *maxErrorRetry,
+}
+```
+
+**Choosing `n`.** Every pass that goes through `ratelimiter.New` takes a token:
+the pass for a change or a deletion, the repeats the runtime asks for, and the
+poll of an object nothing happened to. So `n` must be clearly larger than the
+number of objects that share the limiter, of all kinds, divided by the poll
+interval in seconds. 600 objects polled every minute need 10 a second for the
+polls alone: with `n` at 10 or below the bucket stays empty, and every pass is
+late, deletions included. Add what the changes need, each of which can take
+several passes, and leave room. A provider's flag for the number of workers
+(`MaxConcurrentReconciles`, often 1 to 3) is not this number. The `1` of
+`DefaultOptions()` is used up by 60 objects polled every minute.
+
+What to know before choosing values:
+
+- The queue's wait also spaces the passes the runtime asks to repeat at once,
+  for example the look at the external resource after its creation or deletion
+  was requested. A large minimum slows healthy objects too: keep it small and
+  raise the maximum.
+- `NewGlobal(n)` is one bucket for everything: a very busy object uses tokens
+  the others need, and with the bucket empty every object's pass is put off.
+- A pass that `ratelimiter.New` puts off ends with a timed requeue, which
+  starts that object's error wait over. While the total limit is what holds
+  objects back, their error wait does not grow to the maximum.
 
 ## Two traps in a provider's own writes
 

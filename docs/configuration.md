@@ -67,7 +67,9 @@ no effect.
 | Field | Default | Effect |
 |---|---|---|
 | `Logger` | nop logger | Logger the controllers use. |
-| `GlobalRateLimiter` | token bucket, 1 rps | Cross-controller reconcile rate cap (use with `ratelimiter.New`). |
+| `GlobalRateLimiter` | token bucket, 1 rps | Cross-controller reconcile rate cap (use with `ratelimiter.New`). Asked for every pass, also successful ones: a total limit, not the wait after an error. |
+| `MinErrorRetryInterval` | `0` (= `1s`) | First wait of a controller's queue before it tries an object again (since v1.38.0). See [usage](./usage.md#the-wait-after-an-error-and-the-total-rate). |
+| `MaxErrorRetryInterval` | `0` (= `60s`) | Longest such wait. |
 | `PollInterval` | `1m` | Speculative poll interval controllers should pass to the reconciler. |
 | `MaxConcurrentReconciles` | `1` | Per-controller worker count. |
 | `UsePriorityQueue` | `nil` (→ `true`) | Whether the instrumented queue uses controller-runtime's priority queue, with item priorities kept; only consulted when `QueueWaitRecorder` is set. |
@@ -75,8 +77,11 @@ no effect.
 | `RateLimit` | zero value (off) | Configures the rate-limit governor. See [Rate-limit governor](#rate-limit-governor-controlleroptionsratelimit). |
 | `RateLimitGovernor` | `nil` | The governor `SetupRateLimitGovernor` built, or `nil` when `RateLimit` enables nothing. Pass it to `reconciler.WithRateLimitGovernor`. `ForControllerRuntime()` does not read it. |
 
-`ForControllerRuntime()` always sets a per-item exponential rate limiter of
-1s base / 60s cap.
+`ForControllerRuntime()` always sets a per-item exponential rate limiter,
+from `MinErrorRetryInterval` to `MaxErrorRetryInterval` (1s to 60s when unset).
+A negative value, or a minimum above the maximum (an unset one counts with its
+default, so a minimum of `2m` alone is invalid), makes it log an error and use
+1s and 60s.
 
 ## `reconciler.NewReconciler` defaults (overridable via options)
 

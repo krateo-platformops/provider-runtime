@@ -68,7 +68,7 @@ Annotation keys (`AnnotationKeyExternalName`, `…ExternalCreatePending/Succeede
 
 ## `pkg/controller`
 
-`Options` / `DefaultOptions()` / `(Options).ForControllerRuntime()`, and `QueueWaitRecorder` (queue-wait telemetry interface consumed by the instrumented workqueue). For the rate-limit governor: `Options.RateLimit` (`RateLimitOptions`: `Enabled`, `RecoveryInterval`, `Saturation`, `Metrics`; the zero value is off), `Options.RateLimitGovernor`, `(*Options).SetupRateLimitGovernor(mgr RunnableAdder) error` (builds the governor, adds it to the manager; a no-op when nothing is enabled), and `RunnableAdder`.
+`Options` / `DefaultOptions()` / `(Options).ForControllerRuntime()` (the queue's wait per object: `Options.MinErrorRetryInterval` and `MaxErrorRetryInterval`, with `DefaultMinErrorRetryInterval` = 1s and `DefaultMaxErrorRetryInterval` = 60s, since v1.38.0), and `QueueWaitRecorder` (queue-wait telemetry interface consumed by the instrumented workqueue). For the rate-limit governor: `Options.RateLimit` (`RateLimitOptions`: `Enabled`, `RecoveryInterval`, `Saturation`, `Metrics`; the zero value is off), `Options.RateLimitGovernor`, `(*Options).SetupRateLimitGovernor(mgr RunnableAdder) error` (builds the governor, adds it to the manager; a no-op when nothing is enabled), and `RunnableAdder`.
 
 ## `pkg/ratelimit` (since v1.9.0)
 
@@ -187,8 +187,8 @@ Since v1.14.0: tracing. `Config` gains `TracingEnabled`, `ServiceVersion` and `D
 
 ## `pkg/ratelimiter`, `pkg/workqueue`, `pkg/context`, `pkg/errors`, `pkg/test`
 
-- `ratelimiter`: `NewGlobal(rps)`, `NewGlobalExponential(base, max)`, `NewController()`, `LimitRESTConfig(cfg, rps)`, `New(name, reconciler, limiter) *Reconciler` (defer-over-rate wrapper).
-- `workqueue`: `NewExponentialTimedFailureRateLimiter[T](base, max)`, `TypedItemExponentialTimedFailureRateLimiter`, `FailureRequest` — exponential per-item backoff whose failure history expires after 2× max delay.
+- `ratelimiter`: `NewGlobal(rps)`, `NewGlobalExponential(base, max)` (counts every pass: not for `GlobalRateLimiter`), `NewController()`, `LimitRESTConfig(cfg, rps)`, `New(name, reconciler, limiter) *Reconciler` (defer-over-rate wrapper).
+- `workqueue`: `NewExponentialTimedFailureRateLimiter[T](base, max)`, `TypedItemExponentialTimedFailureRateLimiter`, `FailureRequest` — exponential per-item backoff that counts every `When`, not only failures (not for `GlobalRateLimiter`), whose history expires after 2× max delay.
 - `context`: `CtxWithLogger`, `LoggerFromCtx`.
 - `errors`: stdlib-backed `New`, `Is`, `As`, `Unwrap`, `Errorf`, `WithMessage(f)`, `Wrap(f)`, `Cause`.
 - `test`: `EquateErrors()`, `EquateConditions()` cmp options and a fully mockable `client.Client` (`MockGetFn`, `MockUpdateFn`, sub-resource mocks, …). `TypedStatusWrites(fakeClient)` wraps a controller-runtime fake client so that a status write of an unstructured object reaches it as the Go type, which a fixture's TypeMeta does not replace ([why](./usage.md#testing-with-controller-runtimes-fake-client)).

@@ -14,6 +14,33 @@ import (
 	"github.com/krateo-platformops/provider-runtime/pkg/ratelimiter"
 )
 
+// The wait before an object is tried again, when
+// Options.MinErrorRetryInterval and Options.MaxErrorRetryInterval are zero.
+const (
+	DefaultMinErrorRetryInterval = 1 * time.Second
+	DefaultMaxErrorRetryInterval = 60 * time.Second
+)
+
+// errorRetryIntervals is the minimum and maximum ForControllerRuntime uses.
+func (o Options) errorRetryIntervals() (time.Duration, time.Duration) {
+	lo, hi := o.MinErrorRetryInterval, o.MaxErrorRetryInterval
+	if lo == 0 {
+		lo = DefaultMinErrorRetryInterval
+	}
+	if hi == 0 {
+		hi = DefaultMaxErrorRetryInterval
+	}
+	if lo >= 0 && hi >= 0 && lo <= hi {
+		return lo, hi
+	}
+	if o.Logger != nil {
+		o.Logger.Error(errors.New("controller: invalid error retry interval"), "Using the default error retry intervals",
+			"minErrorRetryInterval", o.MinErrorRetryInterval, "maxErrorRetryInterval", o.MaxErrorRetryInterval,
+			"defaultMin", DefaultMinErrorRetryInterval, "defaultMax", DefaultMaxErrorRetryInterval)
+	}
+	return DefaultMinErrorRetryInterval, DefaultMaxErrorRetryInterval
+}
+
 // DefaultOptions returns a functional set of options with conservative
 // defaults.
 func DefaultOptions() Options {
@@ -31,8 +58,26 @@ type Options struct {
 	Logger logging.Logger
 
 	// The GlobalRateLimiter used by this controller manager. The rate of
-	// reconciles across all controllers will be subject to this limit.
+	// reconciles across all controllers will be subject to this limit. It is
+	// asked for every pass, also a successful one, so it is a limit on the
+	// total rate, for example ratelimiter.NewGlobal, and not the wait after an
+	// error: for that set MinErrorRetryInterval and MaxErrorRetryInterval.
 	GlobalRateLimiter workqueue.TypedRateLimiter[any]
+
+	// MinErrorRetryInterval and MaxErrorRetryInterval bound the wait of each
+	// controller's queue before an object is tried again: it starts at the
+	// minimum, doubles with each further failure of that object up to the
+	// maximum, and starts over after a pass that ends with no requeue or a
+	// timed one. Zero means DefaultMinErrorRetryInterval and
+	// DefaultMaxErrorRetryInterval. A negative value, or a minimum above the
+	// maximum (after zero became the default), is invalid:
+	// ForControllerRuntime then logs an error and uses both defaults.
+	//
+	// The same wait spaces the passes a reconciler asks to repeat at once,
+	// for example the look at the external resource after its creation or
+	// deletion was requested, so a large minimum slows healthy objects too.
+	MinErrorRetryInterval time.Duration
+	MaxErrorRetryInterval time.Duration
 
 	// PollInterval at which each controller should speculatively poll to
 	// determine whether it has work to do.
@@ -158,9 +203,10 @@ func (o *Options) SetupRateLimitGovernor(mgr RunnableAdder) error {
 // governor counts the controller, so it can tell a reconciler whose controller
 // was built without this.
 func (o Options) ForControllerRuntime() controller.Options {
+	minRetry, maxRetry := o.errorRetryIntervals()
 	controllerOptions := controller.TypedOptions[reconcile.Request]{
 		MaxConcurrentReconciles: o.MaxConcurrentReconciles,
-		RateLimiter:             workqueue.NewTypedItemExponentialFailureRateLimiter[reconcile.Request](1*time.Second, 60*time.Second),
+		RateLimiter:             workqueue.NewTypedItemExponentialFailureRateLimiter[reconcile.Request](minRetry, maxRetry),
 	}
 
 	g := o.RateLimitGovernor

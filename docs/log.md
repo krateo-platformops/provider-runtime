@@ -12,6 +12,14 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-26 — v1.38.0: the wait after an error is an option
+- `controller.Options.MinErrorRetryInterval` and `MaxErrorRetryInterval` set
+  the wait of each controller's queue; unset, it is 1s to 60s as before.
+- **Check your `GlobalRateLimiter`.** It is asked on every pass.
+  `NewGlobalExponential` there makes objects that change often wait although
+  nothing failed; its comment and the guide now say so, and its behaviour is
+  unchanged ([usage](./usage.md#the-wait-after-an-error-and-the-total-rate)).
+
 ## 2026-12-26 — usage guide: naming objects in error messages (no release)
 - plumbing v1.150.0 -> v1.153.0: `errortext` has `Newf`, `Withf` and the
   method `Withf` on a sentinel, with arguments made by `Of`.
