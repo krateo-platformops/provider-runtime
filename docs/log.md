@@ -12,6 +12,15 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-26 — usage guide: declare a provider's own errors before v1.37.0 (no release)
+- **The guide was misleading.** It said to avoid `errors.New` "with a text that
+  has values in it". An `errors.New` with a fixed text is shown as its type too.
+- It now has the steps for a provider that moves to v1.37.0: find its own
+  sentences, declare them with `errortext`, test the texts, look at the metric.
+  It also says that a test can't count status updates that change nothing,
+  since v1.36.0 ([usage](./usage.md#the-public-text-of-an-error)).
+- Nothing in the code changed.
+
 ## 2026-12-25 — usage guide: the fake client's resourceVersion (no release)
 - controller-runtime's fake client raises `resourceVersion` on an `Update` that
   changes nothing, client-go's object tracker never sets it, and a real API

@@ -141,10 +141,36 @@ var errNoRegion = errortext.New("no region is configured")
 return errortext.With(err, "cannot reach the vendor API")
 ```
 
-Use these instead of `fmt.Errorf` and `errors.New` with a text that has values
-in it. `fmt.Errorf("get %s: %w", name, err)` is shown as the type of `err`
-alone, and `errors.New(fmt.Sprintf(...))` as its type; a value you want kept
-belongs in a log line of your own.
+Use these instead of `fmt.Errorf` and `errors.New`. An `errors.New` is shown as
+its type also when its text is fixed: the runtime can't tell a fixed sentence
+from one with values in it. `fmt.Errorf("get %s: %w", name, err)` is shown as
+the type of `err` alone. A value you want kept belongs in a log line of your
+own.
+
+**Before you move a provider to v1.37.0 or later**, declare its own sentences.
+A provider that isn't changed compiles and runs, but where its conditions named
+the cause they now read
+`observe failed: *errors.errorString (its text is not shown here)`.
+
+1. List the places:
+   `git grep -nE '(errors\.New|fmt\.Errorf|errors\.Wrapf?)\(' -- '*.go' ':!*_test.go'`.
+   Those that matter are the ones whose error can leave one of the functions
+   named above; also look for error types of your own.
+2. Make a sentence of your own an `errortext.New`, and your words over another
+   error an `errortext.With`. Both take constants only. Don't copy another
+   error's text into your own.
+3. Test the texts people rely on: let the pass fail and compare the condition's
+   message. `errors.Is` and `errors.As` keep working, so a test that uses only
+   them doesn't notice a lost sentence.
+4. After the update, look at `provider_runtime.reconcile.error.unrecognised`
+   and the `diagnosis` log line for what you missed. They also name the errors
+   you covered with `errortext.With`, if the runtime can't recognise the error
+   underneath.
+
+If you come from a release before v1.36.0: since then a status write that
+changes nothing sends no update. A test that counts status updates to prove
+that a pass got that far now counts none; let the control pass change a status
+field.
 
 An error the runtime could not recognise (also one you made with
 `errortext.With` or `errortext.Wrap` over an error it could not recognise;
