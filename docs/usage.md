@@ -821,8 +821,8 @@ reconciler.WithFinalizer(newCleanupFinalizer(mgr.GetClient(), c.release))
   The reconciler swaps it for its own on a live object, and removes it with the
   others on a deleted one, one that carries only the old name included.
 - **It must be repeatable.** It is called again after a failure or a conflict,
-  and may be called on a deleted object that the finalizer has already left but
-  that someone else's finalizer still holds.
+  and also on a deleted object that the finalizer has already left but that
+  someone else's finalizer still holds.
 - **Errors.** A conflict (`kerrors.IsConflict`) is tried again without a
   condition. Any other error shows in the object's `Synced` condition and is
   tried again with a growing wait. It is your code's error, so declare your own

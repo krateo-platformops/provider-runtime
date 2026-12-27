@@ -12,13 +12,16 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
-## 2026-12-27 — usage guide: cleaning up when an object is deleted (no release)
+## 2026-12-27 — cleaning up when an object is deleted (ships with the next release)
+- With credential use, a deleted object that still carried the record but no
+  longer the runtime's finalizer had the record removed without a call of
+  `RemoveFinalizer`. It is now called after that write; the library's own
+  finalizers write nothing then.
 - A provider releases state of its own in the `RemoveFinalizer` of a finalizer
   that embeds the runtime's: the orphan path calls no `Connect`, `Observe` or
   `Delete`
   ([usage](./usage.md#cleaning-up-when-an-object-is-deleted)). Tests in
   `pkg/reconciler` run the recipe against an API server.
-- Nothing in the code changed.
 
 ## 2026-12-26 — usage guide: numbers and own error types in error messages (no release)
 - The guide says which numbers go into the text and which into a log field, and
