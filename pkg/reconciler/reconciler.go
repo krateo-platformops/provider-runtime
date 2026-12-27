@@ -859,7 +859,10 @@ func WithCriticalAnnotationUpdater(u CriticalAnnotationUpdater) ReconcilerOption
 }
 
 // WithFinalizer specifies how the Reconciler should add and remove
-// finalizers to and from the managed resource.
+// finalizers to and from the managed resource. Its RemoveFinalizer is the one
+// call made on a deleted object on both paths, the orphan one included, so it is
+// where a provider releases state of its own (docs/usage.md, "Cleaning up when
+// an object is deleted").
 func WithFinalizer(f resource.Finalizer) ReconcilerOption {
 	return func(r *Reconciler) {
 		r.managed.Finalizer = f
