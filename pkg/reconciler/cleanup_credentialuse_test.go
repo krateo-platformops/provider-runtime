@@ -14,7 +14,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
 	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
@@ -54,6 +53,17 @@ func (f *leftoverFinalizer) RemoveFinalizer(ctx context.Context, obj resource.Ob
 	return resource.IgnoreNotFound(f.c.Update(ctx, obj))
 }
 
+// updateHook is the world's client, which records the calls the tests count,
+// with something of the test's own in front of its Update.
+type updateHook struct {
+	client.Client
+	update func(ctx context.Context, obj client.Object, o ...client.UpdateOption) error
+}
+
+func (c updateHook) Update(ctx context.Context, obj client.Object, o ...client.UpdateOption) error {
+	return c.update(ctx, obj, o...)
+}
+
 func leftoverWorld(t *testing.T, annotations ...string) (*cuWorld, *Reconciler, *leftoverFinalizer) {
 	t.Helper()
 	return leftoverWorldWith(t, nil, nil, annotations...)
@@ -61,7 +71,7 @@ func leftoverWorld(t *testing.T, annotations ...string) (*cuWorld, *Reconciler, 
 
 // leftoverWorldWith is leftoverWorld with the reconciler's client wrapped and
 // more options.
-func leftoverWorldWith(t *testing.T, wrap func(*cuWorld) client.WithWatch, o []ReconcilerOption, annotations ...string) (*cuWorld, *Reconciler, *leftoverFinalizer) {
+func leftoverWorldWith(t *testing.T, wrap func(*cuWorld) client.Client, o []ReconcilerOption, annotations ...string) (*cuWorld, *Reconciler, *leftoverFinalizer) {
 	t.Helper()
 	a := ann(annotations...)
 	a[credentialuse.AnnotationRefs] = `[{"group":"","kind":"Secret","namespace":"demo","name":"creds"}]`
@@ -135,20 +145,18 @@ func TestCredentialUseRetriesAFailedRemoveFinalizerAfterTheRecord(t *testing.T) 
 // else's finalizer just before the record's removal, which answers NotFound.
 func vanishingWorld(t *testing.T, vanished *bool, o ...ReconcilerOption) (*cuWorld, *Reconciler, *leftoverFinalizer) {
 	t.Helper()
-	return leftoverWorldWith(t, func(w *cuWorld) client.WithWatch {
-		return interceptor.NewClient(w.srv.c, interceptor.Funcs{
-			Update: func(ctx context.Context, c client.WithWatch, obj client.Object, u ...client.UpdateOption) error {
-				if _, ok := obj.(*Widget); ok && !*vanished {
-					*vanished = true
-					cur := w.srv.widget("w")
-					cur.Finalizers = nil
-					if err := w.srv.raw.Update(ctx, cur); err != nil {
-						return err
-					}
+	return leftoverWorldWith(t, func(w *cuWorld) client.Client {
+		return updateHook{Client: w.srv.c, update: func(ctx context.Context, obj client.Object, u ...client.UpdateOption) error {
+			if _, ok := obj.(*Widget); ok && !*vanished {
+				*vanished = true
+				cur := w.srv.widget("w")
+				cur.Finalizers = nil
+				if err := w.srv.raw.Update(ctx, cur); err != nil {
+					return err
 				}
-				return c.Update(ctx, obj, u...)
-			},
-		})
+			}
+			return w.srv.c.Update(ctx, obj, u...)
+		}}
 	}, o, pmeta.AnnotationKeyDeletionPolicy, "orphan")
 }
 
@@ -199,16 +207,14 @@ func TestCredentialUseRequeuesAConflictAtEitherStep(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			failed := false
-			w, r, f := leftoverWorldWith(t, func(w *cuWorld) client.WithWatch {
-				return interceptor.NewClient(w.srv.c, interceptor.Funcs{
-					Update: func(ctx context.Context, c client.WithWatch, obj client.Object, u ...client.UpdateOption) error {
-						if _, ok := obj.(*Widget); ok && tc.atRecord && !failed {
-							failed = true
-							return conflict()
-						}
-						return c.Update(ctx, obj, u...)
-					},
-				})
+			w, r, f := leftoverWorldWith(t, func(w *cuWorld) client.Client {
+				return updateHook{Client: w.srv.c, update: func(ctx context.Context, obj client.Object, u ...client.UpdateOption) error {
+					if _, ok := obj.(*Widget); ok && tc.atRecord && !failed {
+						failed = true
+						return conflict()
+					}
+					return w.srv.c.Update(ctx, obj, u...)
+				}}
 			}, nil, pmeta.AnnotationKeyDeletionPolicy, "orphan")
 			if !tc.atRecord {
 				f.fail = conflict()
