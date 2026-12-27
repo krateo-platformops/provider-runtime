@@ -10,13 +10,15 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/manager"
 
 	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	prv1 "github.com/krateo-platformops/provider-runtime/apis/common/v1"
 	"github.com/krateo-platformops/provider-runtime/pkg/credentialuse"
-	"github.com/krateo-platformops/provider-runtime/pkg/logging"
 	pmeta "github.com/krateo-platformops/provider-runtime/pkg/meta"
 	"github.com/krateo-platformops/provider-runtime/pkg/resource"
+	"github.com/krateo-platformops/provider-runtime/pkg/resource/fake"
 )
 
 // With credential use, a deleted object whose owner finalizer is already gone
@@ -44,10 +46,16 @@ func (f *leftoverFinalizer) RemoveFinalizer(ctx context.Context, obj resource.Ob
 		return f.APIFinalizer.RemoveFinalizer(ctx, obj)
 	}
 	pmeta.RemoveFinalizer(obj, leftover)
-	return f.c.Update(ctx, obj)
+	return resource.IgnoreNotFound(f.c.Update(ctx, obj))
 }
 
 func leftoverWorld(t *testing.T, annotations ...string) (*cuWorld, *Reconciler, *leftoverFinalizer) {
+	t.Helper()
+	return leftoverWorldWith(t, nil, annotations...)
+}
+
+// leftoverWorldWith is leftoverWorld with the reconciler's client wrapped.
+func leftoverWorldWith(t *testing.T, wrap func(*cuWorld) client.WithWatch, annotations ...string) (*cuWorld, *Reconciler, *leftoverFinalizer) {
 	t.Helper()
 	a := ann(annotations...)
 	a[credentialuse.AnnotationRefs] = `[{"group":"","kind":"Secret","namespace":"demo","name":"creds"}]`
@@ -58,7 +66,11 @@ func leftoverWorld(t *testing.T, annotations ...string) (*cuWorld, *Reconciler, 
 	w := newCUWorld(t, wd)
 	f := &leftoverFinalizer{APIFinalizer: resource.NewAPIFinalizer(w.srv.c, FinalizerName), c: w.srv.c}
 	p := &widgetProvider{ops: w.srv.ops, exists: func(*Widget) bool { return false }}
-	r := w.reconciler(nil, p, secretRef("creds"), WithFinalizer(f))
+	var m manager.Manager
+	if wrap != nil {
+		m = &fake.Manager{Client: wrap(w), Scheme: w.srv.scheme}
+	}
+	r := w.reconciler(m, p, secretRef("creds"), WithFinalizer(f))
 	startSource(t, r)
 	return w, r, f
 }
@@ -113,12 +125,28 @@ func TestCredentialUseRetriesAFailedRemoveFinalizerAfterTheRecord(t *testing.T) 
 	}
 }
 
-// The object went away before the record's removal: nothing more to do.
-func TestCredentialUseSkipsRemoveFinalizerForAVanishedObject(t *testing.T) {
-	_, r, f := leftoverWorld(t)
-	gone := newWidget("never-there", map[string]string{credentialuse.AnnotationRefs: "[]"})
-	gone.ResourceVersion = "1"
-	if err := r.removeFinalizer(context.Background(), logging.NewNopLogger(), gone); err != nil || f.calls != 0 {
-		t.Errorf("error %v, RemoveFinalizer ran %d times", err, f.calls)
+// The object goes away with somebody else's finalizer just before the record's
+// removal, which answers NotFound: there is no later pass, so RemoveFinalizer
+// is called in this one.
+func TestCredentialUseCallsRemoveFinalizerForAVanishedObject(t *testing.T) {
+	vanished := false
+	w, r, f := leftoverWorldWith(t, func(w *cuWorld) client.WithWatch {
+		return interceptor.NewClient(w.srv.c, interceptor.Funcs{
+			Update: func(ctx context.Context, c client.WithWatch, obj client.Object, o ...client.UpdateOption) error {
+				if _, ok := obj.(*Widget); ok && !vanished {
+					vanished = true
+					cur := w.srv.widget("w")
+					cur.Finalizers = nil
+					if err := w.srv.raw.Update(ctx, cur); err != nil {
+						return err
+					}
+				}
+				return c.Update(ctx, obj, o...)
+			},
+		})
+	}, pmeta.AnnotationKeyDeletionPolicy, "Orphan")
+	mustReconcile(t, r, "w")
+	if !vanished || !widgetGone(t, w) || f.calls != 1 {
+		t.Errorf("vanished %v, RemoveFinalizer ran %d times, want once", vanished, f.calls)
 	}
 }

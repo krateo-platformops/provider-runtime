@@ -1002,10 +1002,9 @@ func (r *Reconciler) removeFinalizer(ctx context.Context, log logging.Logger, mg
 		return r.finalizerErr(ctx, log, mg, r.managed.RemoveFinalizer(ctx, mg))
 	}
 	// the runtime's own request, about the managed resource
-	if err := r.update(ctx, mg); err != nil {
-		if kerrors.IsNotFound(err) {
-			return nil
-		}
+	// NotFound goes on to RemoveFinalizer: the object went away with somebody
+	// else's finalizer, and no later pass would call it.
+	if err := resource.IgnoreNotFound(r.update(ctx, mg)); err != nil {
 		return pkgerrors.Wrap(r.own(err, mg, "update"), errUpdateManaged)
 	}
 	return r.finalizerErr(ctx, log, mg, r.managed.RemoveFinalizer(ctx, mg))
