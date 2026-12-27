@@ -182,29 +182,34 @@ func TestEnvtestCleanupReleasesAnObjectWithOnlyTheOldName(t *testing.T) {
 	}
 }
 
-// On a live object the old name is swapped for the runtime's.
+// On a live object the old name is swapped for the runtime's, whether or not
+// the object carries the runtime's too.
 func TestEnvtestTheOldNameIsSwappedOnALiveObject(t *testing.T) {
 	requireTraceAPIServer(t)
-	w := newWidget("clean-swap", nil)
-	w.UID = ""
-	w.Finalizers = []string{oldFinalizerName}
-	if err := traceClient.Create(context.Background(), w); err != nil {
-		t.Fatal(err)
-	}
-	key := types.NamespacedName{Namespace: "demo", Name: "clean-swap"}
-	clearFinalizersOnCleanup(t, key)
-	t.Cleanup(func() {
-		_ = traceClient.Delete(context.Background(), &Widget{ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace}})
-	})
-	f := newCleanupFinalizer(traceClient, func(context.Context, resource.Object) error {
-		t.Error("cleanup ran on a live object")
-		return nil
-	})
-	r := NewReconciler(&fake.Manager{Client: traceClient, Scheme: widgetScheme()}, resource.ManagedKind(widgetGVK),
-		WithExternalConnecter(&widgetProvider{ops: &apiOps{}}), WithFinalizer(f))
-	mustReconcile(t, r, key.Name)
-	if got := liveWidget(t, key).Finalizers; !slices.Equal(got, []string{QualifiedFinalizerName}) {
-		t.Errorf("finalizers = %v", got)
+	for name, finalizers := range map[string][]string{"clean-swap-old": {oldFinalizerName}, "clean-swap-both": bothNames} {
+		t.Run(name, func(t *testing.T) {
+			w := newWidget(name, nil)
+			w.UID = ""
+			w.Finalizers = slices.Clone(finalizers)
+			if err := traceClient.Create(context.Background(), w); err != nil {
+				t.Fatal(err)
+			}
+			key := types.NamespacedName{Namespace: "demo", Name: name}
+			clearFinalizersOnCleanup(t, key)
+			t.Cleanup(func() {
+				_ = traceClient.Delete(context.Background(), &Widget{ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace}})
+			})
+			f := newCleanupFinalizer(traceClient, func(context.Context, resource.Object) error {
+				t.Error("cleanup ran on a live object")
+				return nil
+			})
+			r := NewReconciler(&fake.Manager{Client: traceClient, Scheme: widgetScheme()}, resource.ManagedKind(widgetGVK),
+				WithExternalConnecter(&widgetProvider{ops: &apiOps{}}), WithFinalizer(f))
+			mustReconcile(t, r, key.Name)
+			if got := liveWidget(t, key).Finalizers; !slices.Equal(got, []string{QualifiedFinalizerName}) {
+				t.Errorf("finalizers = %v", got)
+			}
+		})
 	}
 }
 
