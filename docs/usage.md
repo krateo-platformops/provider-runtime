@@ -766,11 +766,13 @@ deletion policies:
 
 - **The policy allows the delete.** The reconciler calls `Connect`, `Observe`
   and, while the external resource exists, `Delete`. Once `Observe` says it is
-  gone, the reconciler calls the finalizer's `RemoveFinalizer`. If `Connect` or
-  `Observe` fails, the pass ends before that.
+  gone, the reconciler calls the finalizer's `RemoveFinalizer`. A pass may end
+  before that: `Connect` or `Observe` fails, the credentials are refused, a rate
+  limit defers the call, or the creation grace period is running.
 - **The policy orphans the external resource** (`krateo.io/deletion-policy:
-  orphan`, or a management policy without delete). The reconciler calls
-  `RemoveFinalizer` and nothing else: no `Connect`, no `Observe`, no `Delete`.
+  orphan`, a management policy without delete, or a value of either that is not
+  recognised, a typo for example). The reconciler calls `RemoveFinalizer` and
+  nothing else: no `Connect`, no `Observe`, no `Delete`.
 
 So don't release anything in `Connect`, `Observe` or `Delete`: on an orphaned
 object they never run. `RemoveFinalizer` runs on both paths. Give the reconciler
@@ -823,6 +825,14 @@ reconciler.WithFinalizer(newCleanupFinalizer(mgr.GetClient(), c.release))
 - **It must be repeatable.** It is called again after a failure or a conflict,
   and also on a deleted object that the finalizer has already left but that
   someone else's finalizer still holds.
+- **The retry is certain only while the runtime's finalizer, or your old one,
+  holds the object.** Once only someone else's does, the object can go between
+  two tries, and a release that failed is not tried again.
+- **The object may already be gone.** A write of your own on it must take
+  `NotFound` as done.
+- **What `release` can count on.** Don't decide by looking for the old finalizer
+  name: the reconciler has swapped it away on a live object. On the orphan path
+  there was no `Connect`, so there is no external client: build what you need.
 - **Errors.** A conflict (`kerrors.IsConflict`) is tried again without a
   condition. Any other error shows in the object's `Synced` condition and is
   tried again with a growing wait. It is your code's error, so declare your own
@@ -830,9 +840,10 @@ reconciler.WithFinalizer(newCleanupFinalizer(mgr.GetClient(), c.release))
   ([the public text of an error](#the-public-text-of-an-error)).
 - **A paused object is not touched**, a deleted one included: nothing is cleaned
   up until the pause is removed.
-- **What embedding gives you.** The type is still a `resource.NamedFinalizer`
-  and a `resource.MultiNamedFinalizer`, which [credential use](#credential-use)
-  needs, and a `resource.ReaderAware`, so it gets the live reader.
+- **What embedding gives you.** The type is still a `resource.NamedFinalizer`,
+  which [credential use](#credential-use) needs, a
+  `resource.MultiNamedFinalizer`, so all its names count, and a
+  `resource.ReaderAware`, so it gets the live reader.
 - **Its errors count as your code's**, those of the embedded finalizer's write
   too, so their public text names no resource or step.
 

@@ -1,13 +1,17 @@
 package reconciler
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
 
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -16,6 +20,7 @@ import (
 	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
 	prv1 "github.com/krateo-platformops/provider-runtime/apis/common/v1"
 	"github.com/krateo-platformops/provider-runtime/pkg/credentialuse"
+	"github.com/krateo-platformops/provider-runtime/pkg/logging"
 	pmeta "github.com/krateo-platformops/provider-runtime/pkg/meta"
 	"github.com/krateo-platformops/provider-runtime/pkg/resource"
 	"github.com/krateo-platformops/provider-runtime/pkg/resource/fake"
@@ -51,11 +56,12 @@ func (f *leftoverFinalizer) RemoveFinalizer(ctx context.Context, obj resource.Ob
 
 func leftoverWorld(t *testing.T, annotations ...string) (*cuWorld, *Reconciler, *leftoverFinalizer) {
 	t.Helper()
-	return leftoverWorldWith(t, nil, annotations...)
+	return leftoverWorldWith(t, nil, nil, annotations...)
 }
 
-// leftoverWorldWith is leftoverWorld with the reconciler's client wrapped.
-func leftoverWorldWith(t *testing.T, wrap func(*cuWorld) client.WithWatch, annotations ...string) (*cuWorld, *Reconciler, *leftoverFinalizer) {
+// leftoverWorldWith is leftoverWorld with the reconciler's client wrapped and
+// more options.
+func leftoverWorldWith(t *testing.T, wrap func(*cuWorld) client.WithWatch, o []ReconcilerOption, annotations ...string) (*cuWorld, *Reconciler, *leftoverFinalizer) {
 	t.Helper()
 	a := ann(annotations...)
 	a[credentialuse.AnnotationRefs] = `[{"group":"","kind":"Secret","namespace":"demo","name":"creds"}]`
@@ -70,7 +76,7 @@ func leftoverWorldWith(t *testing.T, wrap func(*cuWorld) client.WithWatch, annot
 	if wrap != nil {
 		m = &fake.Manager{Client: wrap(w), Scheme: w.srv.scheme}
 	}
-	r := w.reconciler(m, p, secretRef("creds"), WithFinalizer(f))
+	r := w.reconciler(m, p, secretRef("creds"), append([]ReconcilerOption{WithFinalizer(f)}, o...)...)
 	startSource(t, r)
 	return w, r, f
 }
@@ -89,7 +95,7 @@ func TestCredentialUseStillCallsRemoveFinalizerAfterTheRecord(t *testing.T) {
 		annotations []string
 		want        []string
 	}{
-		"orphan": {[]string{pmeta.AnnotationKeyDeletionPolicy, "Orphan"}, []string{"update", "update"}},
+		"orphan": {[]string{pmeta.AnnotationKeyDeletionPolicy, "orphan"}, []string{"update", "update"}},
 		"delete": {nil, []string{"connect", "observe", "update", "update"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -106,7 +112,7 @@ func TestCredentialUseStillCallsRemoveFinalizerAfterTheRecord(t *testing.T) {
 }
 
 func TestCredentialUseRetriesAFailedRemoveFinalizerAfterTheRecord(t *testing.T) {
-	w, r, f := leftoverWorld(t, pmeta.AnnotationKeyDeletionPolicy, "Orphan")
+	w, r, f := leftoverWorld(t, pmeta.AnnotationKeyDeletionPolicy, "orphan")
 	f.fail = errortext.New("the second thing could not be released")
 	if _, err := r.Reconcile(context.Background(), reqFor("w")); err == nil {
 		t.Fatal("Reconcile succeeded, want the finalizer's error")
@@ -125,28 +131,104 @@ func TestCredentialUseRetriesAFailedRemoveFinalizerAfterTheRecord(t *testing.T) 
 	}
 }
 
-// The object goes away with somebody else's finalizer just before the record's
-// removal, which answers NotFound: there is no later pass, so RemoveFinalizer
-// is called in this one.
-func TestCredentialUseCallsRemoveFinalizerForAVanishedObject(t *testing.T) {
-	vanished := false
-	w, r, f := leftoverWorldWith(t, func(w *cuWorld) client.WithWatch {
+// vanishingWorld is leftoverWorld where the object goes away with somebody
+// else's finalizer just before the record's removal, which answers NotFound.
+func vanishingWorld(t *testing.T, vanished *bool, o ...ReconcilerOption) (*cuWorld, *Reconciler, *leftoverFinalizer) {
+	t.Helper()
+	return leftoverWorldWith(t, func(w *cuWorld) client.WithWatch {
 		return interceptor.NewClient(w.srv.c, interceptor.Funcs{
-			Update: func(ctx context.Context, c client.WithWatch, obj client.Object, o ...client.UpdateOption) error {
-				if _, ok := obj.(*Widget); ok && !vanished {
-					vanished = true
+			Update: func(ctx context.Context, c client.WithWatch, obj client.Object, u ...client.UpdateOption) error {
+				if _, ok := obj.(*Widget); ok && !*vanished {
+					*vanished = true
 					cur := w.srv.widget("w")
 					cur.Finalizers = nil
 					if err := w.srv.raw.Update(ctx, cur); err != nil {
 						return err
 					}
 				}
-				return c.Update(ctx, obj, o...)
+				return c.Update(ctx, obj, u...)
 			},
 		})
-	}, pmeta.AnnotationKeyDeletionPolicy, "Orphan")
+	}, o, pmeta.AnnotationKeyDeletionPolicy, "orphan")
+}
+
+// There is no later pass, so RemoveFinalizer is called in this one.
+func TestCredentialUseCallsRemoveFinalizerForAVanishedObject(t *testing.T) {
+	vanished := false
+	w, r, f := vanishingWorld(t, &vanished)
 	mustReconcile(t, r, "w")
 	if !vanished || !widgetGone(t, w) || f.calls != 1 {
 		t.Errorf("vanished %v, RemoveFinalizer ran %d times, want once", vanished, f.calls)
+	}
+}
+
+// A release that fails then: the pass returns the status write's NotFound, not
+// the release's error, which is in the log.
+func TestCredentialUseLogsAFailedReleaseOfAVanishedObject(t *testing.T) {
+	var logs bytes.Buffer
+	log := logging.NewSlogLogger(*slog.New(logging.NewOTelJSONHandler(slog.LevelDebug, &logs)))
+	vanished := false
+	_, r, f := vanishingWorld(t, &vanished, WithLogger(log))
+	f.fail = errortext.New("the second thing could not be released")
+	_, err := r.Reconcile(context.Background(), reqFor("w"))
+	if !kerrors.IsNotFound(err) || errors.Is(err, f.fail) || f.calls != 1 {
+		t.Errorf("error %v after %d calls, want the status write's NotFound", err, f.calls)
+	}
+	var found bool
+	for _, l := range strings.Split(logs.String(), "\n") {
+		found = found || strings.Contains(l, "Cannot remove managed resource finalizer") &&
+			strings.Contains(l, "the second thing could not be released")
+	}
+	if !found {
+		t.Errorf("the release's error is not in the log:\n%s", logs.String())
+	}
+}
+
+// A conflict at either step is requeued without a condition, and the next pass
+// finishes.
+func TestCredentialUseRequeuesAConflictAtEitherStep(t *testing.T) {
+	conflict := func() error {
+		return kerrors.NewConflict(schema.GroupResource{Resource: "widgets"}, "w", nil)
+	}
+	for name, tc := range map[string]struct {
+		atRecord bool
+		calls    int
+	}{
+		"the record's update": {true, 0},
+		"RemoveFinalizer":     {false, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			failed := false
+			w, r, f := leftoverWorldWith(t, func(w *cuWorld) client.WithWatch {
+				return interceptor.NewClient(w.srv.c, interceptor.Funcs{
+					Update: func(ctx context.Context, c client.WithWatch, obj client.Object, u ...client.UpdateOption) error {
+						if _, ok := obj.(*Widget); ok && tc.atRecord && !failed {
+							failed = true
+							return conflict()
+						}
+						return c.Update(ctx, obj, u...)
+					},
+				})
+			}, nil, pmeta.AnnotationKeyDeletionPolicy, "orphan")
+			if !tc.atRecord {
+				f.fail = conflict()
+			}
+			res, err := r.Reconcile(context.Background(), reqFor("w"))
+			if err != nil || !isRateLimitedRequeue(res) || f.calls != tc.calls {
+				t.Fatalf("result %+v, error %v, %d calls", res, err, f.calls)
+			}
+			got := w.srv.widget("w")
+			if s := got.GetCondition(prv1.TypeSynced); s.Status == metav1.ConditionFalse {
+				t.Errorf("Synced = %+v, want no error condition", s)
+			}
+			if hasRecord := got.Annotations[credentialuse.AnnotationRefs] != ""; hasRecord != tc.atRecord {
+				t.Errorf("record present: %v", hasRecord)
+			}
+			f.fail = nil
+			mustReconcile(t, r, "w")
+			if f.calls != tc.calls+1 || !widgetGone(t, w) {
+				t.Errorf("the next pass did not finish: %d calls", f.calls)
+			}
+		})
 	}
 }
