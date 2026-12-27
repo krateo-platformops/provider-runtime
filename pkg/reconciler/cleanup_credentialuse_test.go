@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
 	"github.com/krateo-platformops/plumbing/kubeutil/errortext"
@@ -54,14 +55,25 @@ func (f *leftoverFinalizer) RemoveFinalizer(ctx context.Context, obj resource.Ob
 }
 
 // updateHook is the world's client, which records the calls the tests count,
-// with something of the test's own in front of its Update.
+// with something of the test's own before an Update of the widget "w". The
+// library writes it as an *unstructured.Unstructured, so it is recognised by
+// its kind and name, not by its Go type. An error of before is the Update's.
 type updateHook struct {
 	client.Client
-	update func(ctx context.Context, obj client.Object, o ...client.UpdateOption) error
+	before func(ctx context.Context) error
 }
 
 func (c updateHook) Update(ctx context.Context, obj client.Object, o ...client.UpdateOption) error {
-	return c.update(ctx, obj, o...)
+	gvk, err := apiutil.GVKForObject(obj, c.Scheme())
+	if err != nil {
+		return err
+	}
+	if gvk == widgetGVK && obj.GetName() == "w" {
+		if err := c.before(ctx); err != nil {
+			return err
+		}
+	}
+	return c.Client.Update(ctx, obj, o...)
 }
 
 func leftoverWorld(t *testing.T, annotations ...string) (*cuWorld, *Reconciler, *leftoverFinalizer) {
@@ -146,16 +158,14 @@ func TestCredentialUseRetriesAFailedRemoveFinalizerAfterTheRecord(t *testing.T) 
 func vanishingWorld(t *testing.T, vanished *bool, o ...ReconcilerOption) (*cuWorld, *Reconciler, *leftoverFinalizer) {
 	t.Helper()
 	return leftoverWorldWith(t, func(w *cuWorld) client.Client {
-		return updateHook{Client: w.srv.c, update: func(ctx context.Context, obj client.Object, u ...client.UpdateOption) error {
-			if _, ok := obj.(*Widget); ok && !*vanished {
-				*vanished = true
-				cur := w.srv.widget("w")
-				cur.Finalizers = nil
-				if err := w.srv.raw.Update(ctx, cur); err != nil {
-					return err
-				}
+		return updateHook{Client: w.srv.c, before: func(ctx context.Context) error {
+			if *vanished {
+				return nil
 			}
-			return w.srv.c.Update(ctx, obj, u...)
+			*vanished = true
+			cur := w.srv.widget("w")
+			cur.Finalizers = nil
+			return w.srv.raw.Update(ctx, cur)
 		}}
 	}, o, pmeta.AnnotationKeyDeletionPolicy, "orphan")
 }
@@ -165,8 +175,11 @@ func TestCredentialUseCallsRemoveFinalizerForAVanishedObject(t *testing.T) {
 	vanished := false
 	w, r, f := vanishingWorld(t, &vanished)
 	mustReconcile(t, r, "w")
-	if !vanished || !widgetGone(t, w) || f.calls != 1 {
-		t.Errorf("vanished %v, RemoveFinalizer ran %d times, want once", vanished, f.calls)
+	if !vanished {
+		t.Fatal("the hook never fired: the widget was not updated through it")
+	}
+	if !widgetGone(t, w) || f.calls != 1 {
+		t.Errorf("RemoveFinalizer ran %d times, want once", f.calls)
 	}
 }
 
@@ -179,6 +192,9 @@ func TestCredentialUseLogsAFailedReleaseOfAVanishedObject(t *testing.T) {
 	_, r, f := vanishingWorld(t, &vanished, WithLogger(log))
 	f.fail = errortext.New("the second thing could not be released")
 	_, err := r.Reconcile(context.Background(), reqFor("w"))
+	if !vanished {
+		t.Fatal("the hook never fired: the widget was not updated through it")
+	}
 	if !kerrors.IsNotFound(err) || errors.Is(err, f.fail) || f.calls != 1 {
 		t.Errorf("error %v after %d calls, want the status write's NotFound", err, f.calls)
 	}
@@ -208,18 +224,21 @@ func TestCredentialUseRequeuesAConflictAtEitherStep(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			failed := false
 			w, r, f := leftoverWorldWith(t, func(w *cuWorld) client.Client {
-				return updateHook{Client: w.srv.c, update: func(ctx context.Context, obj client.Object, u ...client.UpdateOption) error {
-					if _, ok := obj.(*Widget); ok && tc.atRecord && !failed {
+				return updateHook{Client: w.srv.c, before: func(context.Context) error {
+					if tc.atRecord && !failed {
 						failed = true
 						return conflict()
 					}
-					return w.srv.c.Update(ctx, obj, u...)
+					return nil
 				}}
 			}, nil, pmeta.AnnotationKeyDeletionPolicy, "orphan")
 			if !tc.atRecord {
 				f.fail = conflict()
 			}
 			res, err := r.Reconcile(context.Background(), reqFor("w"))
+			if tc.atRecord && !failed {
+				t.Fatal("the hook never fired: the widget was not updated through it")
+			}
 			if err != nil || !isRateLimitedRequeue(res) || f.calls != tc.calls {
 				t.Fatalf("result %+v, error %v, %d calls", res, err, f.calls)
 			}
