@@ -92,7 +92,7 @@ default, so a minimum of `2m` alone is invalid), makes it log an error and use
 | Creation grace period (wait for a create that **succeeded** to become observable) | `30s` | `WithCreationGracePeriod` |
 | Create recovery grace period (how long an **unresolved** create keeps refusing before it is retried) | `2m` | `WithCreateRecoveryGracePeriod` |
 | Create recovery re-observe interval (inside that window) | `15s` | `WithCreateRecoveryReobserveInterval` |
-| Finalizer | `managedresource.krateo.io/finalizer` since v1.28.0, swapped in for `finalizer.managedresource.krateo.io` on live objects; both are recognised and removed since v1.27.0 (`MultiNameAPIFinalizer`; [the migration](./design-qualified-finalizer.md); [going back to an earlier release](./usage.md#going-back-to-an-earlier-release-the-managed-finalizer)) | `WithFinalizer` |
+| Finalizer | `managedresource.krateo.io/finalizer` since v1.28.0, swapped in for `finalizer.managedresource.krateo.io` on live objects; both are recognised and removed since v1.27.0 (`MultiNameAPIFinalizer`; [the migration](./design-qualified-finalizer.md); [going back to an earlier release](./usage.md#going-back-to-an-earlier-release-the-managed-finalizer); [cleaning up when an object is deleted](./usage.md#cleaning-up-when-an-object-is-deleted)) | `WithFinalizer` |
 | Logger / events / metrics | nop logger, nop recorder, no metrics | `WithLogger`, `WithRecorder`, `WithThrottledRecorder`, `WithMetrics` |
 | Critical-annotation updater | retrying updater | `WithCriticalAnnotationUpdater` |
 | External connecter | nop (must be set) | `WithExternalConnecter`, `WithExternalConnectDisconnecter` |

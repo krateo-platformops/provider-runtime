@@ -755,6 +755,98 @@ What to know before choosing values:
   starts that object's error wait over. While the total limit is what holds
   objects back, their error wait does not grow to the maximum.
 
+## Cleaning up when an object is deleted
+
+A provider may keep state of its own for an object (a lock, an entry in a
+registry, a second object, a finalizer on something else) that has to be
+released when the object is deleted.
+
+Which of your methods run on a deleted object depends on its management and
+deletion policies:
+
+- **The policy allows the delete.** The reconciler calls `Connect`, `Observe`
+  and, while the external resource exists, `Delete`. Once `Observe` says it is
+  gone, the reconciler calls the finalizer's `RemoveFinalizer`. A pass may end
+  before that: `Connect` or `Observe` fails, the credentials are refused, a rate
+  limit defers the call, or the creation grace period is running.
+- **The policy orphans the external resource** (`krateo.io/deletion-policy:
+  orphan`, a management policy without delete, or a value of either that is not
+  recognised, a typo for example). The reconciler calls `RemoveFinalizer` and
+  nothing else: no `Connect`, no `Observe`, no `Delete`.
+
+So don't release anything in `Connect`, `Observe` or `Delete`: on an orphaned
+object they never run. `RemoveFinalizer` runs on both paths. Give the reconciler
+a finalizer of your own that embeds the runtime's and does the cleanup first:
+
+```go
+// cleanupFinalizer is the runtime's own finalizer with the provider's cleanup
+// in front of it.
+type cleanupFinalizer struct {
+	*resource.MultiNameAPIFinalizer
+	release func(ctx context.Context, obj resource.Object) error // must be repeatable
+}
+
+// A second finalizer that an earlier release of the provider added. Leave it
+// out if there never was one.
+const oldFinalizerName = "greeting.example.org/cleanup"
+
+func newCleanupFinalizer(c client.Client, release func(context.Context, resource.Object) error) *cleanupFinalizer {
+	return &cleanupFinalizer{
+		// Made as the default finalizer is, with the old name as one more
+		// name it accepts.
+		MultiNameAPIFinalizer: resource.NewMigratingAPIFinalizer(c,
+			reconciler.QualifiedFinalizerName, reconciler.FinalizerName, oldFinalizerName),
+		release: release,
+	}
+}
+
+// RemoveFinalizer releases the provider's own state, then lets the object go.
+func (f *cleanupFinalizer) RemoveFinalizer(ctx context.Context, obj resource.Object) error {
+	if err := f.release(ctx, obj); err != nil {
+		return err // the finalizers stay, and the pass is tried again
+	}
+	return f.MultiNameAPIFinalizer.RemoveFinalizer(ctx, obj)
+}
+```
+
+```go
+reconciler.WithFinalizer(newCleanupFinalizer(mgr.GetClient(), c.release))
+```
+
+- **No second finalizer is needed.** The runtime's holds the object until
+  `RemoveFinalizer` has succeeded, so until your cleanup has.
+- **It only holds once it has been added.** The reconciler adds it after the
+  first `Connect` and `Observe`, before `Create` or `Update`. State made in
+  `Connect` or `Observe` can be left behind by an object deleted before that, so
+  make it in `Create` or `Update`.
+- **A second finalizer from an earlier release** is one of the names, as above.
+  The reconciler swaps it for its own on a live object, and removes it with the
+  others on a deleted one, one that carries only the old name included.
+- **It must be repeatable.** It is called again after a failure or a conflict,
+  and also on a deleted object that the finalizer has already left but that
+  someone else's finalizer still holds.
+- **The retry is certain only while the runtime's finalizer, or your old one,
+  holds the object.** Once only someone else's does, the object can go between
+  two tries, and a release that failed is not tried again.
+- **The object may already be gone.** A write of your own on it must take
+  `NotFound` as done.
+- **What `release` can count on.** Don't decide by looking for the old finalizer
+  name: the reconciler has swapped it away on a live object. On the orphan path
+  there was no `Connect`, so there is no external client: build what you need.
+- **Errors.** A conflict (`kerrors.IsConflict`) is tried again without a
+  condition. Any other error shows in the object's `Synced` condition and is
+  tried again with a growing wait. It is your code's error, so declare your own
+  with `errortext` to keep their text
+  ([the public text of an error](#the-public-text-of-an-error)).
+- **A paused object is not touched**, a deleted one included: nothing is cleaned
+  up until the pause is removed.
+- **What embedding gives you.** The type is still a `resource.NamedFinalizer`,
+  which [credential use](#credential-use) needs, a
+  `resource.MultiNamedFinalizer`, so all its names count, and a
+  `resource.ReaderAware`, so it gets the live reader.
+- **Its errors count as your code's**, those of the embedded finalizer's write
+  too, so their public text names no resource or step.
+
 ## Two traps in a provider's own writes
 
 **A status field that changes on every pass.** The runtime writes the status

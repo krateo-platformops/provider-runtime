@@ -993,13 +993,21 @@ func ownerFinalizers(nf resource.NamedFinalizer) []string {
 // in the same write (§8 steps 4 and 7): Forget removes the record in memory
 // just before RemoveFinalizer's Update. When the finalizer is already gone, so
 // RemoveFinalizer would write nothing, and the record is present, the
-// record's removal is an Update of its own (R12).
+// record's removal is an Update of its own (R12), and RemoveFinalizer is still
+// called after it: every pass that lets a deleted object go calls it, and a
+// provider's own type may have more to release. The library's finalizers write
+// nothing then.
 func (r *Reconciler) removeFinalizer(ctx context.Context, log logging.Logger, mg resource.Managed) error {
 	if !r.cu.active() || !r.cu.tracker.Forget(mg) || credentialuse.IsEstablished(mg, r.cu.owners) {
 		return r.finalizerErr(ctx, log, mg, r.managed.RemoveFinalizer(ctx, mg))
 	}
 	// the runtime's own request, about the managed resource
-	return pkgerrors.Wrap(r.own(resource.IgnoreNotFound(r.update(ctx, mg)), mg, "update"), errUpdateManaged)
+	// NotFound goes on to RemoveFinalizer: the object went away with somebody
+	// else's finalizer, and no later pass would call it.
+	if err := resource.IgnoreNotFound(r.update(ctx, mg)); err != nil {
+		return pkgerrors.Wrap(r.own(err, mg, "update"), errUpdateManaged)
+	}
+	return r.finalizerErr(ctx, log, mg, r.managed.RemoveFinalizer(ctx, mg))
 }
 
 // acquireAttributes are the credentialuse.acquire event's attributes for one
