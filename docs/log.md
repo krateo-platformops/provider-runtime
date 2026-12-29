@@ -12,6 +12,12 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-29 — the docs index holds for every tag (no release)
+- `docs/llms.txt` names no version any more: read the files at the tag you run.
+  Every file under `docs/` now has its line, and the lines on the stopped cost
+  model, the status conflict (#80) and the qualified finalizer (#46) say what
+  was built.
+
 ## 2026-12-27 — cleaning up when an object is deleted (ships with the next release)
 - With credential use, a deleted object that still carried the record but no
   longer the runtime's finalizer had the record removed without a call of

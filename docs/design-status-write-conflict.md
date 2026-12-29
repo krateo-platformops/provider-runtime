@@ -1,19 +1,19 @@
 ---
 type: Architecture
 title: provider-runtime — status writes that conflict with a handler's own write
-description: Design note for issue #80, options only. When an ExternalClient method persists the managed object mid-reconcile, the runtime's next status write fails with a conflict. Three options (document the contract, retry with re-read and merge, detect who wrote) are laid out from the code for the user to choose between.
+description: Design note for issue #80; option 1 was built in v1.16.0. When an ExternalClient method persists the managed object mid-reconcile, the runtime's next status write fails with a conflict. Three options (document the contract, retry with re-read and merge, detect who wrote) are laid out from the code for the user to choose between.
 resource: github.com/krateo-platformops/provider-runtime
 tags: [design, reconciler, status, optimistic-concurrency, conflicts]
-timestamp: 2026-11-11T00:00:00Z
+timestamp: 2026-12-29T00:00:00Z
 ---
 
 # Status writes that conflict with a handler's own write
 
-**Status:** design note, options only, for
+**Status:** design note for
 [#80](https://github.com/krateo-platformops/provider-runtime/issues/80).
-On 2026-11-11 the user decided that a design note comes first, and that
-they then choose an option. Nothing here is built. §11 is a recommendation
-for the user to decide, not a decision.
+Decided on 2026-11-11 (§12): option 1, built in v1.16.0. The contract is
+documented and a status conflict names its cause; there is no retry and no
+merge. The rest is kept as written before the decision.
 
 **References.** Code is provider-runtime at `bf8ccf8` (main). The
 credential-use protocol is the unmerged branch
