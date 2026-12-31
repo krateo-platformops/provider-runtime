@@ -998,6 +998,11 @@ func (l *nwLab) memory() {
 		c := w.DeepCopyObject().(*Widget)
 		c.Name, c.UID, c.ResourceVersion, c.CreationTimestamp = "", "", "", metav1.Time{}
 		c.ManagedFields = nil
+		// The twins are deleted one after the other: only whether each is being
+		// deleted counts, not in which second.
+		if c.DeletionTimestamp != nil {
+			c.DeletionTimestamp = &metav1.Time{Time: time.Unix(0, 0).UTC()}
+		}
 		b, _ := json.Marshal(c)
 		return string(b)
 	}
