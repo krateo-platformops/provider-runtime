@@ -72,7 +72,7 @@ func statusRows() map[string]statusRow {
 			widget:   func() *Widget { return deletedWidget(ann(meta.AnnotationKeyDeletionPolicy, meta.DeletionPolicyOrphan)) },
 			provider: plain,
 			options:  finalizerFails(nil, errRowBoom),
-			pass:     errUpdateManagedStatus + ": " + enteredText(errRowBoom), boom: true,
+			pass:     errRemoveFinalizer + ": " + enteredText(errRowBoom), boom: true,
 		},
 		"03Deferred": {
 			widget: fresh,
@@ -126,13 +126,13 @@ func statusRows() map[string]statusRow {
 			widget:   func() *Widget { return deletedWidget(nil) },
 			provider: absent,
 			options:  finalizerFails(nil, errRowBoom),
-			pass:     errUpdateManagedStatus + ": " + enteredText(errRowBoom), boom: true,
+			pass:     errRemoveFinalizer + ": " + enteredText(errRowBoom), boom: true,
 		},
 		"11FinalizerAddFailed": {
 			widget:   fresh,
 			provider: plain,
 			options:  finalizerFails(errRowBoom, nil),
-			pass:     errCreateIncomplete + ": " + enteredText(errRowBoom), boom: true,
+			pass:     errAddFinalizer + ": " + enteredText(errRowBoom), boom: true,
 		},
 		"12CreatePendingFailed": {
 			widget: fresh,
