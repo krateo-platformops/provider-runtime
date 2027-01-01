@@ -17,7 +17,7 @@ notes live in GitHub Releases; the mechanics are in [release](./release.md).
   and `golang.org/x/tools` to the version they need. No source change.
 
 ## 2026-12-31 — v1.38.1: a provider's own cleanup with credential use
-- It has the fix in the entry below and nothing else in the code. Its tag
+- It has the fix in the entry of 2026-12-27 and nothing else in the code. Its tag
   message also names OpenTelemetry 1.48.0; that update is in v1.38.2.
 
 ## 2026-12-29 — the docs index holds for every tag (no release)
