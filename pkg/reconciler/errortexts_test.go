@@ -185,12 +185,12 @@ func TestAnErrorHasOnePublicTextEverywhere(t *testing.T) {
 			return plain(s), []ReconcilerOption{WithFinalizer(resource.FinalizerFns{
 				AddFinalizerFn: func(context.Context, resource.Object) error { return f },
 			})}
-		}, pass(errCreateIncomplete)},
+		}, pass(errAddFinalizer)},
 		"the finalizer given with WithFinalizer, remove": {deleted, func(s *traceServer, f error) (*widgetProvider, []ReconcilerOption) {
 			return absent(s), []ReconcilerOption{WithFinalizer(resource.FinalizerFns{
 				RemoveFinalizerFn: func(context.Context, resource.Object) error { return f },
 			})}
-		}, pass(errUpdateManagedStatus)},
+		}, pass(errRemoveFinalizer)},
 		"the updater given with WithCriticalAnnotationUpdater": {fresh, func(s *traceServer, f error) (*widgetProvider, []ReconcilerOption) {
 			return absent(s), []ReconcilerOption{WithCriticalAnnotationUpdater(CriticalAnnotationUpdateFn(
 				func(context.Context, client.Object) error { return f }))}

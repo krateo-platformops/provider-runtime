@@ -70,7 +70,12 @@ const (
 const (
 	errGetManaged               = "cannot get managed resource"
 	errUpdateManagedAnnotations = "cannot update managed resource annotations"
-	errCreateIncomplete         = "cannot determine creation result - remove the " + meta.AnnotationKeyExternalCreatePending + " annotation if it is safe to proceed"
+	// No step for a person in this text: the handshake resolves by itself once the recovery grace
+	// period has passed, and removing the annotation by hand skips that check.
+	errCreateIncomplete = "cannot determine creation result - the external resource is looked up again, and a create is tried again " +
+		"only if it is still not found after the recovery grace period; leave the " + meta.AnnotationKeyExternalCreatePending + " annotation in place"
+	errAddFinalizer             = "cannot add finalizer"
+	errRemoveFinalizer          = "cannot remove finalizer"
 	errReconcileConnect         = "connect failed"
 	errReconcileObserve         = "observe failed"
 	errFmtCreateWaitsOnObserve  = "external create pending since %s cannot be resolved until observe succeeds"
@@ -1325,7 +1330,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 			}
 			log.Error(err, "Cannot remove managed resource finalizer")
 			managed.SetConditions(start.keep(prv1.Deleting()), prv1.ReconcileError(err))
-			passErr := errors.Wrap(err, errUpdateManagedStatus)
+			passErr := errors.Wrap(err, errRemoveFinalizer)
 			if err := writeStatus(passErr); err != nil {
 				return reconcile.Result{}, err
 			}
@@ -1734,7 +1739,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 			}
 			log.Error(err, "Cannot remove managed resource finalizer")
 			managed.SetConditions(start.keep(prv1.Deleting()), prv1.ReconcileError(err))
-			passErr := errors.Wrap(err, errUpdateManagedStatus)
+			passErr := errors.Wrap(err, errRemoveFinalizer)
 			if err := writeStatus(passErr); err != nil {
 				return reconcile.Result{}, err
 			}
@@ -1777,7 +1782,7 @@ func (r *Reconciler) reconcile(ctx, externalCtx context.Context, log logging.Log
 		}
 		log.Error(err, "Cannot add managed resource finalizer")
 		managed.SetConditions(prv1.ReconcileError(err))
-		passErr := errors.Wrap(err, errCreateIncomplete)
+		passErr := errors.Wrap(err, errAddFinalizer)
 		if err := writeStatus(passErr); err != nil {
 			return reconcile.Result{}, err
 		}

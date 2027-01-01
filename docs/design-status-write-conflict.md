@@ -886,4 +886,5 @@ handler's mirror (now in §7.1).
   crossplane/crossplane-runtime found nothing, so §5 rests on the source alone.
 - **Noticed, out of scope:** `:905` and `:1228` wrap a finalizer error as
   `errUpdateManagedStatus`, and `:1256` wraps an AddFinalizer error as
-  `errCreateIncomplete`. Both labels mislead.
+  `errCreateIncomplete`. Both labels mislead. (Fixed on
+  2027-01-01: `errRemoveFinalizer` and `errAddFinalizer`.)

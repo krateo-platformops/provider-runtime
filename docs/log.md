@@ -12,6 +12,16 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2027-01-01 — clearer texts for an unresolved create and for finalizers (ships with the next release)
+- "cannot determine creation result" no longer asks anyone to remove
+  `krateo.io/external-create-pending`: the runtime looks the external resource
+  up again and tries a create again only after the recovery grace period
+  ([overview](./overview.md)).
+- A finalizer that can't be added or removed now says so. It used to read
+  "cannot determine creation result" or "cannot update managed resource
+  status". **A search or an alert on those texts needs the new ones**:
+  "cannot add finalizer" and "cannot remove finalizer".
+
 ## 2026-12-31 — v1.38.2: OpenTelemetry 1.48.0
 - The OpenTelemetry modules and the OTLP exporters move from 1.47.0 to 1.48.0,
   and `golang.org/x/tools` to the version they need. No source change.

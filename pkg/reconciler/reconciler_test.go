@@ -109,7 +109,7 @@ func TestReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{RemoveFinalizerFn: func(_ context.Context, _ resource.Object) error { return errBoom }}),
 				},
 			},
-			want: want{err: errors.Wrap(entered(errBoom), errUpdateManagedStatus)},
+			want: want{err: errors.Wrap(entered(errBoom), errRemoveFinalizer)},
 		},
 		"DeleteSuccessfulDeletionPolicyOrphan": {
 			reason: "Successful managed resource deletion with deletion policy Orphan should not trigger a requeue or status update.",
@@ -578,7 +578,7 @@ func TestReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{RemoveFinalizerFn: func(_ context.Context, _ resource.Object) error { return errBoom }}),
 				},
 			},
-			want: want{err: errors.Wrap(entered(errBoom), errUpdateManagedStatus)},
+			want: want{err: errors.Wrap(entered(errBoom), errRemoveFinalizer)},
 		},
 		"DeleteSuccessfulDeletionPolicyDelete": {
 			reason: "Successful managed resource deletion with deletion policy Delete should not trigger a requeue or status update.",
@@ -635,7 +635,7 @@ func TestReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return errBoom }}),
 				},
 			},
-			want: want{err: errors.Wrap(entered(errBoom), errCreateIncomplete)},
+			want: want{err: errors.Wrap(entered(errBoom), errAddFinalizer)},
 		},
 		"UpdateCreatePendingError": {
 			reason: "Errors while updating our external-create-pending annotation should trigger a requeue after a short wait.",
