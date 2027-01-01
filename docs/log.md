@@ -12,13 +12,21 @@ timestamp: 2026-11-28T00:00:00Z
 Curated history — notable changes and decisions, newest first. Full release
 notes live in GitHub Releases; the mechanics are in [release](./release.md).
 
+## 2026-12-31 — v1.38.2: OpenTelemetry 1.48.0
+- The OpenTelemetry modules and the OTLP exporters move from 1.47.0 to 1.48.0,
+  and `golang.org/x/tools` to the version they need. No source change.
+
+## 2026-12-31 — v1.38.1: a provider's own cleanup with credential use
+- It has the fix in the entry below and nothing else in the code. Its tag
+  message also names OpenTelemetry 1.48.0; that update is in v1.38.2.
+
 ## 2026-12-29 — the docs index holds for every tag (no release)
 - `docs/llms.txt` names no version any more: read the files at the tag you run.
   Every file under `docs/` now has its line, and the lines on the stopped cost
   model, the status conflict (#80) and the qualified finalizer (#46) say what
   was built.
 
-## 2026-12-27 — cleaning up when an object is deleted (ships with the next release)
+## 2026-12-27 — cleaning up when an object is deleted (in v1.38.1)
 - With credential use, a deleted object that still carried the record but no
   longer the runtime's finalizer had the record removed without a call of
   `RemoveFinalizer`. It is now called after that write; the library's own
